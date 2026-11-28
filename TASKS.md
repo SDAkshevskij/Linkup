@@ -5,6 +5,7 @@ Priority contract (owner): P0 = immediate blocker or urgent safety containment; 
 ## P0 — restore existing functionality and contain privacy risk
 
 - [ ] v0.2.2 owner release gate. Review the candidate CI and screenshots, replicate physical Android/Mint and disposable-account checks, then approve the protected main-only workflow. The current Android timeout cause still requires the affected phone and a test project. [Stabilization matrix](linkup-v0.2.0/STABILIZATION.md)
+- [x] Assemble and verify candidate 0.2.2/4 and exercise preservation from the actual published 0.2.1/3 artifacts. Test signing, checksums, Android verifier and Linux packaged upgrade passed. [Candidate CI](https://github.com/SDAkshevskij/Linkup/actions/runs/46176303960)
 
 - [ ] P0-A — Repair Activity on both supported platforms (actual device events, not synthetic rows). Acceptance substeps:
   - [ ] Reproduce and fix the owner's report: after permissions are granted, Activity shows no real statistics on both physical Android and Linux Mint. Do not call Activity “working” until a real application transition produces a local event and that event appears in the LinkUp timeline on each supported platform.
