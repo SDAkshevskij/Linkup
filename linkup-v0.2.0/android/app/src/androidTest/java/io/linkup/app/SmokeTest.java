@@ -45,8 +45,7 @@ public class SmokeTest {
 
     @Test public void queuesTwoSharedIntentsInOrderBeforeTheWebViewReadsThem() throws Exception {
         Context context = ApplicationProvider.getApplicationContext();
-        // ActivityScenario matches the current Intent after onNewIntent by action and MIME type.
-        // Use the same filter for initial launch and both subsequent system deliveries.
+        // Match ActivityScenario's launch route, but do not copy its task-clearing flags.
         Intent shareRoute = new Intent(context, MainActivity.class)
                 .setAction(Intent.ACTION_SEND).setType("text/plain");
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(shareRoute)) {
@@ -55,7 +54,7 @@ public class SmokeTest {
             scenario.onActivity(activity -> {
                 for (String text : new String[]{"First synthetic share", "Second synthetic share"}) {
                     activity.startActivity(new Intent(activity.getIntent())
-                            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(Intent.EXTRA_TEXT,text));
+                            .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra(Intent.EXTRA_TEXT,text));
                 }
             });
             waitTrue(scenario,"JSON.parse(LinkUpNative.call('shareList','{}')).value.text==='First synthetic share'");
