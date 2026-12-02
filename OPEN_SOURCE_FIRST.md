@@ -30,6 +30,10 @@ This is the default development strategy for ALL LinkUp features, not a research
 - Discarding proven local code or introducing duplicate competing engines/providers without a demonstrated defect or net integration/maintenance benefit.
 - Repeating broad research/audit cycles instead of integrating an already selected suitable component. Timebox investigation; use the verified donor and proceed to working integration.
 
+### Mandatory continuation after import
+
+Importing, inventorying or compiling a donor is only the first checkpoint. Continue immediately with dependency closure, actual production wiring, shared permission/policy adapters, registration, accessible UI/model tools, execution and verification. A source tree under upstream/ or a disabled implementation is not a usable component. Do not stop at a narrow integration smoke test or repeatedly re-audit it instead of integrating the rest of the approved milestone. Follow the completion rule in AGENTS.md; document genuine blockers, proceed with independent work and preserve all safety/license gates.
+
 ### Exceptions and review gate
 Independent implementation is permitted for glue, small native API operations, genuinely missing behavior, or a component for which actual reuse fails on license, security, compatibility, maintenance or demonstrable overall cost. Document concrete source/build/test evidence and compare the smallest adapter or patch alternative before choosing. For a substantial replacement/rewrite of a suitable existing block, obtain explicit owner approval of that exception before writing the replacement. Do not block unrelated safe integration work awaiting such approval. Never waive security, introduce new privileged access, change project licensing, migrate architecture or replace required features just to reuse more code. Do not set a percentage-of-reuse or number-of-repositories target; working cohesive integration is the criterion.
 

@@ -2,6 +2,12 @@
 
 This is persistent operational guidance for Codex and any other implementation agent. Read it together with AGENTS.md, PRODUCT_QUALITY.md and OPEN_SOURCE_FIRST.md before planning or coding. Do not rely on chat prompts as the source of truth.
 
+## NON-NEGOTIABLE execution loop — no premature handoff
+
+The CRITICAL OWNER DIRECTIVE at the top of AGENTS.md is binding. For a full milestone assignment, maintain a requirement-to-evidence checklist through the entire implementation run. Use this loop: choose next unmet actionable requirement -> integrate the real component -> connect its production entry point and policy -> test the actual user path -> fix failures -> update the checklist -> immediately continue to the next unmet requirement. An imported library, green build, single successful tool, documentation report or draft PR is only an intermediate checkpoint.
+
+Do not turn every checkpoint into a new owner prompt. Preserve incremental commits and focused tests, but do not spend a whole iteration polishing/retesting a narrow slice instead of connecting remaining required capabilities. Do not leave executable donor code outside source sets, blocked behind temporary adapters or inaccessible to the model/UI without a concrete blocker and remaining integration plan. If one item is externally blocked, proceed with independent items. Before stopping, audit all open requirements against AGENTS.md: finish every available authorized task, then report actual blockers with evidence and exact owner action (or explicit session-limit interruption). No false completion, no security shortcuts, no automatic production release.
+
 ## Required skill routing
 
 Read SKILLS_POLICY.md and invoke/read the applicable installed skills at each phase. Record skill-derived changes and evidence in the plan and PR. Do not install or execute upstream scripts automatically. The policy supplies safe alternatives for unavailable plugin integrations.
@@ -20,7 +26,7 @@ Do not optimize for the fastest obvious implementation. For every substantial us
 7. Integrate the selected working open-source blocks and retained LinkUp code, implement thin adapters and real missing behavior, then build the complete required product without falling back to generic form/dashboard UI. Do not confuse smallest adapter with a reduced feature scope.
 8. Add automated tests at the appropriate layers and at least one real end-to-end path for each critical OS integration where technically possible.
 9. Inspect screenshots/artifacts, not only test exit codes.
-10. Update repository handoff docs with what is proven, what is inferred and what still requires physical-device validation.
+10. Update repository handoff docs with what is proven, what is inferred and what still requires physical-device validation. Return immediately to the next unmet actionable requirement until the entire assigned scope passes the completion gate; a checkpoint is not a handoff.
 
 If the obvious implementation is visually generic or operationally awkward, reject it before coding.
 
