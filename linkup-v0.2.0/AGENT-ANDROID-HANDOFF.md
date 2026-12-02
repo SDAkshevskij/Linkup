@@ -46,6 +46,10 @@
 
 В Linux разбор [падения CI](https://github.com/SDAkshevskij/Linkup/actions/runs/46934342682/job/143651707617) показал, что вспомогательное окно завершалось до проверки сборщика. Фикстура теперь дожидается регистрации XID в Openbox и состояния `IsViewable`. Проверки реального фокуса, записи SQLite и Qt остаются в тесте. На локальном Xvfb/Openbox и Qt WebEngine команда `xvfb-run -a /usr/bin/python3 -m unittest discover -s tests -p 'test_*.py' -v` с `LINKUP_TEST_X11=1 LINKUP_TEST_WEBENGINE=1` прошла все 12 тестов.
 
+В Android CI отдельная сборка для подписанного обновления исчерпала стандартные 384 МиБ Metaspace во время `:openring-runtime:lintVitalAnalyzeRelease`. Android Gradle теперь запускается с лимитом 768 МиБ Metaspace и 1536 МиБ heap. Проверки release lint продолжают выполнять анализ обеих Kotlin-библиотек. [Диагностика Android CI](https://github.com/SDAkshevskij/Linkup/actions/runs/46934542321/job/143652437984)
+
+`bash tools/test-android-upgrade.sh` завершился с кодом 0 на выделенном эмуляторе API 36 при обновлении versionCode 2 → 3 с одноразовой подписью. Три запуска `UpgradeTest` сохранили синтетические настройки, сессию, строку Activity в SQLite и текст с вложением в IndexedDB. Пакет с другим ключом Android отклонил с `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. Это отдельная проверка от будущей миграции на v0.3.0.
+
 ## Ворота полного релиза
 
 Нужны независимый Linux runtime с Secret Service, инструменты чтения, записи и перемещения, операции LinkUp, Accessibility с проверкой окон и постусловий, библиотека сценариев, локальное исполнение и расписания, журнал и восстановление задач, A6, S1–S5 и проверка на физическом телефоне.
