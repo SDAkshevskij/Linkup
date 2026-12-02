@@ -50,6 +50,8 @@
 
 `bash tools/test-android-upgrade.sh` завершился с кодом 0 на выделенном эмуляторе API 36 при обновлении versionCode 2 → 3 с одноразовой подписью. Три запуска `UpgradeTest` сохранили синтетические настройки, сессию, строку Activity в SQLite и текст с вложением в IndexedDB. Пакет с другим ключом Android отклонил с `INSTALL_FAILED_UPDATE_INCOMPATIBLE`. Это отдельная проверка от будущей миграции на v0.3.0.
 
+Два запуска Android CI получили HTTP 429 от Maven Central при загрузке Kotlin 2.0.21. Для групп Kotlin и их зависимости IntelliJ добавлено зеркало Google по HTTPS. POM плагина, BOM и плагина сериализации побайтово совпали с Maven Central. Повторный отказ подготовки X11-окна в CI привёл к замене вспомогательного окна Qt на XTerm с явным `WM_CLASS`. Тест ждёт регистрации окна Openbox, сверяет PID и состояние `IsViewable`, затем проверяет настоящий сбор и Qt WebEngine. [Android CI](https://github.com/SDAkshevskij/Linkup/actions/runs/46935187441/job/143654813932) · [Linux CI](https://github.com/SDAkshevskij/Linkup/actions/runs/46935187441/job/143654814061) · [Зеркало Google](https://docs.cloud.google.com/buildpacks/java) · [Параметры XTerm](https://invisible-island.net/xterm/manpage/xterm.html)
+
 ## Ворота полного релиза
 
 Нужны независимый Linux runtime с Secret Service, инструменты чтения, записи и перемещения, операции LinkUp, Accessibility с проверкой окон и постусловий, библиотека сценариев, локальное исполнение и расписания, журнал и восстановление задач, A6, S1–S5 и проверка на физическом телефоне.

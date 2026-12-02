@@ -18,7 +18,7 @@ class ActivityX11Test(unittest.TestCase):
             subprocess.run([sys.executable,__file__,'probe'],env=env,check=True,timeout=80)
 
 
-def probe(window_dir):
+def probe():
     import functools
     import threading
     sys.path.insert(0,str(ROOT/'linux'))
@@ -49,23 +49,22 @@ def probe(window_dir):
     window=None
     try:
         spawn('openbox')
-        wait_for(lambda:'Openbox' in agent.cmd('wmctrl','-m'),'Openbox')
+        wait_for(lambda:'Openbox' in agent.cmd('wmctrl','-m')
+                 and '_NET_CLIENT_LIST(WINDOW)' in agent.cmd('xprop','-root','_NET_CLIENT_LIST'),
+                 'Openbox client list')
 
         def open_client(name):
-            marker=window_dir/name
-            child=spawn(sys.executable,__file__,'window',name,str(marker))
+            child=spawn('xterm','-class',name,'-title',name,'-geometry','36x8','-e','sleep','120')
             def managed_window():
                 if child.poll() is not None:
                     raise AssertionError(f'{name} exited with {child.returncode}')
-                if not marker.exists() or not (identifier:=marker.read_text()):
-                    return None
-                registered=agent.cmd('xprop','-root','_NET_CLIENT_LIST').split('#')[-1]
-                if int(identifier,16) not in {
-                    int(token,16) for token in registered.replace(',',' ').split()
-                    if token.startswith('0x')}:
-                    return None
-                window_info=agent.cmd('xwininfo','-id',identifier)
-                return identifier if 'Map State: IsViewable' in window_info else None
+                for line in agent.cmd('wmctrl','-lp').splitlines():
+                    fields=line.split(maxsplit=4)
+                    if len(fields)==5 and fields[2]==str(child.pid) and fields[4]==name:
+                        identifier=fields[0]
+                        if 'Map State: IsViewable' in agent.cmd('xwininfo','-id',identifier):
+                            return identifier
+                return None
             return wait_for(managed_window,f'a mapped and managed window for {name}')
 
         one=open_client('LinkUpFixtureOne')
@@ -153,18 +152,4 @@ def probe(window_dir):
 
 if __name__=='__main__':
     if sys.argv[1:]==['probe']:
-        with tempfile.TemporaryDirectory() as window_dir:
-            probe(Path(window_dir))
-    elif sys.argv[1:2]==['window']:
-        from PyQt5.QtWidgets import QApplication, QWidget
-        name,marker=sys.argv[2:4]
-        application=QApplication([name,'-name',name])
-        application.setApplicationName(name)
-        client=QWidget()
-        client.setWindowTitle(name)
-        client.resize(240,140)
-        client.show()
-        # The parent waits for X11 mapping and Openbox management after this
-        # child starts servicing Qt events.
-        Path(marker).write_text(hex(int(client.winId())))
-        sys.exit(application.exec_())
+        probe()
