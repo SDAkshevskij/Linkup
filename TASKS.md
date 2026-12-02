@@ -2,6 +2,19 @@
 
 Priority contract (owner): P0 = immediate blocker or urgent safety containment; P1 = next core milestone; P2 = dependent features and UX; P3 = optional expansion. Completed work is archived below, not counted as active P0. Dependencies override order within a priority. P0 fixes and local-only work can proceed independently; never enable a sensitive cloud feature before its P1 security gates are verified. No task is complete without evidence. Read AGENTS.md, EXECUTOR_PLAYBOOK.md, PRODUCT_QUALITY.md and OPEN_SOURCE_FIRST.md. The latter maps researched candidates to every current task group. Every material subtask plan must include an upstream reuse decision (including retain/build if justified).
 
+## P0-AGENT — complete independent LinkUp Agent (first feature priority, proposed v0.3.0)
+
+OWNER OVERRIDE: highest development priority for the next feature release, ahead of keyboard and general UX. [AGENT_MODULE.md](AGENT_MODULE.md) is binding. Finish the pending stabilization release separately without unnecessary new audit cycles. Start Agent immediately on its own branch; existing urgent security containment remains binding. Local direct inference and native tools do not require E2EE or the other device; remote actions and shared sensitive data require S1–S5. No PC-hosted Codex, local LLM, mandatory paid API or demo-only release. Full supported product acceptance, not a vertical slice, is the release gate.
+
+- [ ] A0 — Reconcile v0.2.2 and current main, preserve release and data compatibility; start separate Agent feature branch.
+- [ ] A1/A1b — Official Sign in with ChatGPT on Android first and Linux independently; native protected credentials, real direct Responses API/model catalog, streamed local function-call loop, context, quota/recovery and no PC dependency. Prove real task with PC off.
+- [ ] A2 — Native scoped file and local tools; useful file search/list/read/write/move within grants and approvals, system and existing LinkUp capabilities; background operation with no foreground disruption.
+- [ ] A3 — Opt-in foreground AccessibilityService, semantic selectors, gestures, permitted screenshot/vision, postcondition verification, allowlist, visible control, stop and approvals.
+- [ ] A4 — Complete reusable locally executed model-authored workflow runtime, script library, edit/review, local scheduling, offline execution, budgets and safe cancellation. Evaluate isolated QuickJS only under separate security gate.
+- [ ] A5 — Complete Android/Linux Agent UI, independent task entry, model selection, local history, scheduling, permissions, approvals, progress, results, restart/cancel/recovery; finish applicable S1–S5 for encrypted cross-device task lifecycle.
+- [ ] A6 — Verify independent virtual-display capabilities on Android and implement supported mode; explicit evidence and owner-approved exclusion required if platform cannot support it without additional privileges.
+- [ ] Full release gate — live SIWC + tools, real OS integration, sandbox/policy, cross-device E2EE, physical-device validation, adversarial tests, regression/upgrade, finished UI, signed-release readiness and owner approval. No mock-only or prototype release, no automatic publication.
+
 ## P0 — restore existing functionality and contain privacy risk
 
 - [ ] P0-A — Repair Activity on both supported platforms (actual device events, not synthetic rows). Acceptance substeps:
@@ -24,19 +37,6 @@ Priority contract (owner): P0 = immediate blocker or urgent safety containment; 
   - [ ] End-to-end Transfer sync with test accounts; Activity verification is covered by P0-A.
   - [x] Protected release environment exists and v0.2.1 is published. Preserve signing continuity when future publication is authorized. [Published release](https://github.com/SDAkshevskij/Linkup/releases/tag/v0.2.1)
   - [ ] No production release without applicable safety gates, signing and owner approval.
-
-## P1 — LinkUp Agent (next feature release, proposed v0.3.0)
-
-Owner requested a Codex-powered Android/Linux personal agent, without a local LLM. Binding specification: [AGENT_MODULE.md](AGENT_MODULE.md). Complete/stabilize v0.2.2 separately; local agent prototypes may proceed independently, live remote actions depend on applicable S1–S5 gates. Agent is the next major feature priority; do not silently postpone or replace it with a generic chat UI.
-
-- [ ] A0 — Finish stabilization and establish feature branch; review current E2EE draft and security dependencies.
-- [ ] A1 — Official Codex host integration and narrow MCP capability registry; actual read-only tool round trip, phone/PC task entry, host offline behavior.
-- [ ] A2 — Native scoped background file discovery and selected local tools, no foreground disruption, explicit permissions.
-- [ ] A3 — Opt-in foreground AccessibilityService with verified UI actions, allowlist, visible control, stop and approvals.
-- [ ] A4 — Safe reusable Codex-authored local workflow runtime; bounded declarative scripts first, isolated QuickJS only if separately verified.
-- [ ] A5 — Agent UI, progress, history, approvals, cancellation/recovery and encrypted cross-device task lifecycle; actual end-to-end acceptance.
-- [ ] A6 — Optional virtual-display feasibility spike, no privileged bypass or release dependency.
-- [ ] Agent release gate — applicable S1–S5, sandbox/policy and physical device checks, regressions, signed upgrade, owner approval. No automatic publication.
 
 ## P1 — Secure end-to-end data channel (mandatory cloud-sync gate)
 
