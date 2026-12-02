@@ -80,3 +80,7 @@ Added OPEN_SOURCE_FIRST.md as a binding planning and implementation policy, with
 ## Repo-local Agent Skills — 2026-11-28
 
 Eight selected skills installed under .agents/skills, pinned to upstream revisions with license/provenance. SKILLS_POLICY.md defines mandatory task routing, evidence and safety constraints; AGENTS.md and EXECUTOR_PLAYBOOK.md require it. Impeccable is a text-only local adaptation (no downloaded engine or hooks). No app dependencies, code, release, or CI changes. Actual skill discovery/invocation in Codex needs a fresh session from the updated checkout.
+
+
+## Next feature milestone — LinkUp Agent, 2026-12-02
+Owner requested Codex-powered Android/Linux agent. Added AGENT_MODULE.md and A0–A6 to TASKS.md, linked in AGENTS.md, context, architecture and roadmap, with preliminary upstream research in OPEN_SOURCE_FIRST.md. Proposed v0.3.0 after stabilization v0.2.2 (PR #8); no version bump or implementation in this docs change. Next executor: reconcile updated main instructions into the stabilization branch without mixing feature code; then separate agent feature branch, first A1/A2 local vertical slice and bounded runtime, with applicable S1–S5 as mandatory remote-action gate. PR #6 remains draft. No production publication or privilege escalation authorized. Actual Codex plan/auth, phone-only hosting, physical Android behavior and virtual display remain unverified.

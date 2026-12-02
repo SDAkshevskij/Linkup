@@ -55,3 +55,6 @@ For native Activity collection specifically, proof requires the real source path
 - Linux X11: actual active window/xprintidle/xprop -> agent -> SQLite -> Qt bridge -> Activity UI.
 
 Synthetic rows, direct emit() calls and pre-seeded databases are useful lower-level tests but are not evidence that collection itself works.
+
+## Planned Agent architecture (not implemented)
+See AGENT_MODULE.md. Official Codex host on Linux + narrow MCP tool adapter -> authenticated encrypted trusted-device command queue -> Android native policy broker -> scoped SAF/MediaStore tools, explicit foreground AccessibilityService sessions or bounded local script runtime. Local tasks need no network after approval; no app-server network exposure. UI shows real task state and control/approval. Remote agent traffic depends on applicable S1–S5; no direct WebView eval or arbitrary shell. Standalone Android hosting and virtual display are feasibility work only.

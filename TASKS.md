@@ -25,6 +25,19 @@ Priority contract (owner): P0 = immediate blocker or urgent safety containment; 
   - [x] Protected release environment exists and v0.2.1 is published. Preserve signing continuity when future publication is authorized. [Published release](https://github.com/SDAkshevskij/Linkup/releases/tag/v0.2.1)
   - [ ] No production release without applicable safety gates, signing and owner approval.
 
+## P1 — LinkUp Agent (next feature release, proposed v0.3.0)
+
+Owner requested a Codex-powered Android/Linux personal agent, without a local LLM. Binding specification: [AGENT_MODULE.md](AGENT_MODULE.md). Complete/stabilize v0.2.2 separately; local agent prototypes may proceed independently, live remote actions depend on applicable S1–S5 gates. Agent is the next major feature priority; do not silently postpone or replace it with a generic chat UI.
+
+- [ ] A0 — Finish stabilization and establish feature branch; review current E2EE draft and security dependencies.
+- [ ] A1 — Official Codex host integration and narrow MCP capability registry; actual read-only tool round trip, phone/PC task entry, host offline behavior.
+- [ ] A2 — Native scoped background file discovery and selected local tools, no foreground disruption, explicit permissions.
+- [ ] A3 — Opt-in foreground AccessibilityService with verified UI actions, allowlist, visible control, stop and approvals.
+- [ ] A4 — Safe reusable Codex-authored local workflow runtime; bounded declarative scripts first, isolated QuickJS only if separately verified.
+- [ ] A5 — Agent UI, progress, history, approvals, cancellation/recovery and encrypted cross-device task lifecycle; actual end-to-end acceptance.
+- [ ] A6 — Optional virtual-display feasibility spike, no privileged bypass or release dependency.
+- [ ] Agent release gate — applicable S1–S5, sandbox/policy and physical device checks, regressions, signed upgrade, owner approval. No automatic publication.
+
 ## P1 — Secure end-to-end data channel (mandatory cloud-sync gate)
 
 Owner scope clarification: protect all transmitted user data against network observers and cloud intermediaries. Local application history may remain plaintext under normal OS access controls; no application-level encryption of SQLite/IndexedDB, local files, indexes or caches is required. No legacy data migration, re-encryption or migration UI is required (there is no history to migrate). Keep cryptographic keys and authentication tokens in protected OS storage. Do not silently delete existing data or weaken unrelated safeguards.
