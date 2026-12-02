@@ -244,6 +244,9 @@ public final class AgentAccounts implements AutoCloseable {
                 JSONObject item = output.getJSONObject(i);
                 switch (item.optString("type")) {
                     case "function_call":
+                        if (!"completed".equals(item.optString("status","completed"))) {
+                            throw new IOException("Incomplete tool call");
+                        }
                         calls.put(item);
                         history.put(item);
                         break;
@@ -288,7 +291,9 @@ public final class AgentAccounts implements AutoCloseable {
                     }
                     op.cancellation.check();
                     trace.put(new JSONObject().put("tool","find_files")
-                            .put("matches",observation.optJSONArray("names")==null?0:observation.getJSONArray("names").length()));
+                            .put("names",observation.optJSONArray("names"))
+                            .put("limited",observation.optBoolean("limited"))
+                            .put("error",observation.has("error")));
                     report(op,new JSONObject().put("actions",trace));
                 }
                 history.put(new JSONObject().put("type","function_call_output").put("call_id",callId)

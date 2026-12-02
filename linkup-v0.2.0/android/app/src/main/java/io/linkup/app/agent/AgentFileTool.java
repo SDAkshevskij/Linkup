@@ -76,7 +76,7 @@ final class AgentFileTool {
         dirs.add(new Directory(DocumentsContract.getTreeDocumentId(tree),0));
         JSONArray names = new JSONArray();
         int entries = 0;
-        boolean limited = false;
+        boolean limited = false, partial = false;
         while (!dirs.isEmpty() && !limited) {
             cancellation.throwIfCanceled();
             if (System.nanoTime()>deadline) { limited=true; break; }
@@ -84,7 +84,7 @@ final class AgentFileTool {
             if (!seen.add(folder.id)) continue;
             Uri children = DocumentsContract.buildChildDocumentsUriUsingTree(tree,folder.id);
             try (Cursor cursor = resolver.query(children,COLUMNS,null,null,null,cancellation)) {
-                if (cursor==null) continue;
+                if (cursor==null) { partial=true; continue; }
                 while (cursor.moveToNext()) {
                     cancellation.throwIfCanceled();
                     if (++entries>2500 || System.nanoTime()>deadline || names.length()>=20) {
@@ -95,6 +95,7 @@ final class AgentFileTool {
                     if (id==null || id.length()>4096 || name==null) continue;
                     if (DIR.equals(mime)) {
                         if (folder.depth<5) dirs.addLast(new Directory(id,folder.depth+1));
+                        else partial=true;
                         continue;
                     }
                     if (name.length()<=255 && normalize(name).contains(needle)) names.put(name);
@@ -103,7 +104,7 @@ final class AgentFileTool {
         }
         cancellation.throwIfCanceled();
         if (!allowed(tree)) throw new SecurityException("Folder access was withdrawn");
-        return new JSONObject().put("names",names).put("limited",limited);
+        return new JSONObject().put("names",names).put("limited",limited||partial);
     }
 
     private static String normalize(String value) {

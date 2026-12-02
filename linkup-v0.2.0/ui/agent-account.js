@@ -61,7 +61,25 @@ export function initAgentAccount(){
         const steps=element('agentSteps'), trace=data.task?.actions||[];
         steps.replaceChildren(...trace.map(entry=>{
             const step=document.createElement('li');
-            step.textContent='Поиск имён: '+entry.matches;
+            const names=entry.names||[];
+            const title=document.createElement('span');
+            title.textContent=entry.error?'Поиск отклонён.':names.length?
+                'Найдено файлов: '+names.length:'Совпадений нет';
+            step.append(title);
+            if(names.length){
+                const found=document.createElement('ul');
+                for(const name of names){
+                    const item=document.createElement('li');
+                    item.textContent=name;
+                    found.append(item);
+                }
+                step.append(found);
+            }
+            if(entry.limited){
+                const note=document.createElement('small');
+                note.textContent='Проверена часть папки.';
+                step.append(note);
+            }
             return step;
         }));
         steps.hidden=!trace.length;
