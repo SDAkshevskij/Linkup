@@ -243,7 +243,7 @@ public final class AgentAccounts implements AutoCloseable {
                 }
             }, description -> {
                 try {
-                    trace.put(new JSONObject().put("description",description));
+                    trace.put(new JSONObject().put("description",description).put("requested",true));
                     report(op,new JSONObject().put("actions",trace));
                 } catch (Exception cancelled) {
                     throw new java.util.concurrent.CancellationException("Agent task cancelled");

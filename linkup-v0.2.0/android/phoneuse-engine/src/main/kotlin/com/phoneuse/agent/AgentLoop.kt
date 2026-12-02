@@ -1,6 +1,5 @@
 package com.phoneuse.agent
 
-import com.phoneuse.BuildConfig
 import com.phoneuse.chat.HistoryBuilder
 import com.phoneuse.i18n.tr
 import com.phoneuse.i18n.Lang
@@ -407,10 +406,6 @@ class AgentLoop(
                     continue
                 }
                 val result = executor.execute(call, current)
-                // Debug builds only: arguments and outputs carry typed text, messages and screen contents.
-                if (BuildConfig.DEBUG) {
-                    TRACE.info("step=$step call=${call.name} args=${call.argumentsJson.take(300)} -> ${result.output.take(1500).replace('\n', '|')}")
-                }
                 // The user wrote while the run was finishing: it goes on with the new instruction instead.
                 val overridden = result.finishedSummary != null && !steering.closeIfEmpty()
                 val output = if (overridden) NOT_FINISHED else result.output
@@ -767,8 +762,6 @@ class AgentLoop(
         const val PHOTO_MARK = HistoryBuilder.PHOTO_MARK
         val TARGET_KEYS = listOf("package", "name", "uri", "key", "text", "path", "to_dir", "from")
         /** English and Korean verb for each tool; the Korean one is also what app tips store. */
-        /** Tool calls and results in logcat (tag PU_TRACE), for debugging runs; debug builds only. */
-        private val TRACE: java.util.logging.Logger = java.util.logging.Logger.getLogger("PU_TRACE")
 
         val VERBS: Map<String, Pair<String, String>> = mapOf(
             "update_plan" to ("Plan" to "계획"),

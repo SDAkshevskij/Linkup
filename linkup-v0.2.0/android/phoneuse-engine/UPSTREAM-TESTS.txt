@@ -7,3 +7,5 @@ app/src/test/java/com/phoneuse/routine/RoutinePlanTest.kt
 app/src/test/java/com/phoneuse/screen/TreeCompressorTest.kt
 app/src/test/java/com/phoneuse/agent/FakeDeviceController.kt
 app/src/test/java/com/phoneuse/agent/FakeUserGate.kt
+app/src/test/java/com/phoneuse/memory/MemoryStoreContractTest.kt
+app/src/test/java/com/phoneuse/memory/InMemoryMemoryStore.kt

@@ -89,6 +89,8 @@ jobs:
           name: Android-diagnostics
           path: |
             linkup-v0.2.0/android/app/build/reports/
+            linkup-v0.2.0/android/phoneuse-engine/build/test-results/
+            linkup-v0.2.0/android/openring-runtime/build/test-results/
             linkup-v0.2.0/android/app/build/outputs/androidTest-results/
             linkup-v0.2.0/android/app/build/mobile-diagnostics/
             linkup-v0.2.0/android-logcat.txt

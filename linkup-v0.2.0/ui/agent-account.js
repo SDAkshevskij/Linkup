@@ -62,7 +62,8 @@ export function initAgentAccount(){
         steps.replaceChildren(...trace.map(entry=>{
             const step=document.createElement('li');
             const label=document.createElement('span');
-            label.textContent=entry.description||'Действие агента';
+            const description=entry.description||'Действие агента';
+            label.textContent=entry.requested?'Запрос агента · '+description:description;
             step.append(label);
             if(entry.result?.names?.length){
                 const found=document.createElement('ul');

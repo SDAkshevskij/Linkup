@@ -2,9 +2,6 @@ package io.linkup.engine
 
 import android.content.Context
 import com.phoneuse.agent.*
-import com.phoneuse.model.InputItem
-import com.phoneuse.model.ModelClient
-import com.phoneuse.model.ModelTurn
 import com.phoneuse.model.ToolSpec
 import com.phoneuse.risk.RiskCategory
 import com.phoneuse.screen.ScreenSnapshot
@@ -31,7 +28,7 @@ object DonorRun {
         progress: Progress,
         permittedSearch: NameSearch?,
         drafts: Draft,
-    ): String = runWithBattery(BatteryProvider.of(context),model,prompt,exchange,progress,permittedSearch,drafts)
+    ): String = runWithBattery(BatteryProvider.of(context), model, prompt, exchange, progress, permittedSearch, drafts)
 
     internal fun runWithBattery(
         battery: BatteryProvider,

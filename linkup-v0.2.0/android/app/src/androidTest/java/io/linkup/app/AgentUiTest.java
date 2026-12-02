@@ -39,6 +39,7 @@ public class AgentUiTest {
     @Test public void checksAndroidLaunchPolicyForUnprivilegedPrivateVirtualDisplay() {
         Context context=ApplicationProvider.getApplicationContext();
         DisplayManager manager=context.getSystemService(DisplayManager.class);
+        ActivityManager activities=context.getSystemService(ActivityManager.class);
         try (ImageReader sink=ImageReader.newInstance(320,240,PixelFormat.RGBA_8888,2)) {
             VirtualDisplay display=manager.createVirtualDisplay("LinkUp CI private display",320,240,160,
                     sink.getSurface(),DisplayManager.VIRTUAL_DISPLAY_FLAG_OWN_CONTENT_ONLY);
@@ -48,10 +49,10 @@ public class AgentUiTest {
                 assertNotEquals(Display.DEFAULT_DISPLAY,id);
                 Intent own=new Intent(context,MainActivity.class);
                 Intent other=new Intent(Settings.ACTION_SETTINGS);
-                assertTrue(ActivityManager.isActivityStartAllowedOnDisplay(context, id, own));
-                assertTrue(ActivityManager.isActivityStartAllowedOnDisplay(context, Display.DEFAULT_DISPLAY, other));
+                assertTrue(activities.isActivityStartAllowedOnDisplay(context, id, own));
+                assertTrue(activities.isActivityStartAllowedOnDisplay(context, Display.DEFAULT_DISPLAY, other));
                 assertFalse("another UID cannot launch Settings on this app's private display",
-                        ActivityManager.isActivityStartAllowedOnDisplay(context, id, other));
+                        activities.isActivityStartAllowedOnDisplay(context, id, other));
             } finally { display.release(); }
         }
     }
