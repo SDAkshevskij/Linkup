@@ -28,10 +28,13 @@ public class AgentUiTest {
             js(scenario,"document.querySelector('#agentOpen').click();true");
             waitTrue(scenario,"document.querySelector('#agentRoom').open && document.querySelector('#agentRun').disabled"
                     +" && document.querySelector('#agentConnect').textContent==='Continue with ChatGPT'");
+            int portraitWidth=Integer.parseInt(js(scenario,"innerWidth"));
             MobileScreenshotTest.capture(scenario,"agent-portrait");
             scenario.onActivity(a->a.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE));
-            waitTrue(scenario,"innerWidth>innerHeight && document.querySelector('#agentRoom').open"
-                    +" && document.querySelector('#agentRun').disabled");
+            waitTrue(scenario,"innerWidth>innerHeight && innerWidth>"+portraitWidth
+                    +" && document.querySelector('#agentRoom').open && document.querySelector('#agentRun').disabled"
+                    +" && (()=>{const r=document.querySelector('#agentRoom').getBoundingClientRect();"
+                    +"return Math.abs(r.left+r.right-innerWidth)<4 && r.bottom<=innerHeight+1})()");
             MobileScreenshotTest.capture(scenario,"agent-landscape");
         }
     }
@@ -78,9 +81,13 @@ public class AgentUiTest {
                 assertNotEquals(Display.DEFAULT_DISPLAY,id);
                 Intent own=new Intent(context,MainActivity.class);
                 Intent other=new Intent(Settings.ACTION_SETTINGS);
-                assertTrue(activities.isActivityStartAllowedOnDisplay(context, id, own));
+                assertTrue(activities.isActivityStartAllowedOnDisplay(context, Display.DEFAULT_DISPLAY, own));
                 assertTrue(activities.isActivityStartAllowedOnDisplay(context, Display.DEFAULT_DISPLAY, other));
-                assertFalse("another UID cannot launch Settings on this app's private display",
+                // AOSP checks whether the activity allows embedding on an untrusted display
+                // before it considers ownership of a private display.
+                assertFalse("LinkUp's normal activity does not allow embedding",
+                        activities.isActivityStartAllowedOnDisplay(context, id, own));
+                assertFalse("Settings must stay off the untrusted display",
                         activities.isActivityStartAllowedOnDisplay(context, id, other));
             } finally { display.release(); }
         }

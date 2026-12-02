@@ -4,6 +4,7 @@
 
 - Added Android Sign in with ChatGPT, protected account profiles, direct Responses streaming and owner-approved SAF filename search for review. The complete v0.3.0 contract and physical validation remain open.
 - Replaced the Android task loop with OpenPhoneUse's Kotlin engine, tool executor and registry. Kept LinkUp's SIWC account and transport code. Added the donor's device status tool without a folder grant, and OpenRing workflow drafts that require review before use. [Pinned sources and test provenance](THIRD_PARTY.md)
+- Displayed workflow drafts in their execution order with readable steps. Removed raw tool data from Android debug logs and corrected the virtual-display test's call to Android's launch policy. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
 
 ## Unreleased — Activity reliability and cloud containment
 
