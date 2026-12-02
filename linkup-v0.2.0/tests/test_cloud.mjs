@@ -56,7 +56,7 @@ test('Google Drive never forwards the bearer token to a supplied foreign upload 
     });
     const drive=new Drive('fixture');
     await drive.connect('synthetic');
-    await assert.rejects(drive.upload(new Blob(['canary']),{id:'fixture',file_name:'fixture'},()=>{}),/доверенный/);
+    await assert.rejects(drive.upload(new Blob(['canary']),{id:user.id,file_name:'fixture'},()=>{}),/доверенный/);
     assert.equal(visited.length,2);
     assert.ok(visited.every(url=>new URL(url).hostname==='www.googleapis.com'));
 });

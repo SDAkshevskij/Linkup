@@ -30,10 +30,14 @@ Priority contract (owner): P0 = immediate blocker or urgent safety containment; 
 
 ## P1 — v0.2.2 audit follow-ups
 
-- [ ] Evaluate event-based X11 sampling for focus changes shorter than the 5-second polling interval, bound Share memory for large files, and validate Android revocation/regrant while LinkUp is killed. No fixture currently reproduces OEM background power limits, split screen or that offline permission sequence.
-- [ ] Exercise the full download and Android system installer handoff on an owner-signed candidate, including returning from install-source permission and rotating mid-update. CI uses the built-in certificate verifier plus Android package installation. Verify legacy Google/Yandex resumable uploads and scoped remote file deletion with disposable provider credentials.
+- [ ] Evaluate event-based X11 sampling for focus changes shorter than the 5-second polling interval, measure peak Share and large download memory on physical devices, and validate Android revocation/regrant while LinkUp is killed. No fixture currently reproduces OEM background power limits, split screen or that offline permission sequence.
+- [ ] Exercise the full download and Android system installer handoff on an owner-signed candidate, including returning from install-source permission and rotating mid-update. CI uses the built-in certificate verifier plus Android package installation. Verify throttled Google resumable uploads, the Yandex signed upload endpoint and scoped remote deletion with disposable credentials on Android and Mint. See the [provider checklist](linkup-v0.2.0/TRANSFER-VERIFICATION.md).
+
+- [ ] Investigate provider operations that remain provisional indefinitely after an interrupted upload, including older uploads without a saved provider object ID. Avoid treating a 404 for an unpublished attachment as a permanent deletion confirmation. Review an explicit owner-guided diagnostics/cleanup path for ambiguous legacy records.
 
 ## P1 — Secure end-to-end data channel (mandatory cloud-sync gate)
+
+Start with the [S1–S5 implementation and verification plan](SECURITY_ROADMAP.md) and the canonical framing draft in [PR #6](https://github.com/SDAkshevskij/Linkup/pull/6).
 
 Owner scope clarification: protect all transmitted user data against network observers and cloud intermediaries. Local application history may remain plaintext under normal OS access controls; no application-level encryption of SQLite/IndexedDB, local files, indexes or caches is required. No legacy data migration, re-encryption or migration UI is required (there is no history to migrate). Keep cryptographic keys and authentication tokens in protected OS storage. Do not silently delete existing data or weaken unrelated safeguards.
 

@@ -1,6 +1,6 @@
 import {all,get,saveItems,mutateItem,cacheBlob,consumeInbox} from './db.js';
-import {acknowledgeUpload,boundSession,deleteLocally,mergeRemote,sessionFits} from './transfer-state.js';
-import {Supabase,Drive,YandexDrive,assertPublicKey} from './cloud.js';
+import {acknowledgeUpload,attachmentCleanupTarget,boundSession,deleteLocally,mergeRemote,needsAttachmentCleanup,sessionFits} from './transfer-state.js';
+import {Supabase,Drive,YandexDrive,assertPublicKey,bindDiskScope} from './cloud.js';
 import {projectUrl,signIn,verifyDisk,cloudStep} from './cloud-settings.js';
 import {native,initActivity} from './activity.js';
 const $=id=>document.getElementById(id);const icon=name=>`<svg aria-hidden="true"><use href="#i-${name}"/></svg>`;const read=(k,f)=>{try{return JSON.parse(localStorage.getItem(k))??f}catch{return f}};const write=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
@@ -38,7 +38,7 @@ async function send(){
     }
     try{
         const entries=attachments.map(({file})=>entry('file',{
-            file_name:file.name,mime_type:file.type||'application/octet-stream',byte_size:file.size},file));
+            file_name:file.name,mime_type:file.type||'application/octet-stream',byte_size:file.size,uploadProvider:null},file));
         if(text)entries.unshift(entry('text',{text_content:text,byte_size:bytes}));
         await saveItems(entries);
         if($('message').value===draft)$('message').value='';
@@ -56,11 +56,11 @@ function rowOf(x){return {id:x.id,user_id:x.user_id,kind:x.kind,text_content:x.t
 async function sync(force=false){
     if(!legacyEnabled()||!navigator.onLine)return;
     if(syncing){again=true;return;}
-    const client=sb, disk=drive, diskVerified=verifiedDrive, runScope=scope;
+    const client=sb, disk=drive, diskVerified=verifiedDrive, runScope=scope, provider=config.diskProvider;
     const revision=generation, account=client.session.user.id;
     const alive=()=>revision===generation&&client===sb&&legacyEnabled();
     const diskAlive=()=>alive()&&disk===drive&&disk.ready&&diskVerified;
-    const transferError=error=>error.status?`Ошибка передачи (HTTP ${error.status})`:'Ошибка передачи';
+    const transferError=error=>error.phase?error.message:error.status?`Ошибка передачи (HTTP ${error.status})`:'Ошибка передачи';
     let fileError='';
     syncing=true;
     setStatus();
@@ -70,22 +70,25 @@ async function sync(force=false){
             if(!alive())return;
             let item=await get('items',previous.key);
             if(!alive())return;
-            if(!item||!['new','delete'].includes(item.state))continue;
+            if(!item||(!['new','delete'].includes(item.state)&&!item.abandonedUpload))continue;
             if(item.user_id!==account){fileError='Запись ожидает исходный аккаунт';continue;}
             try{
-                if(item.state==='delete'){
-                    await client.tombstone(item.id);
-                    if(!alive())return;
-                    if(item.kind==='file'&&!item.everSynced){
-                        if(!diskAlive()){
-                            if(alive())fileError||='Файлы ждут подключения диска';
-                            continue;
+                if(item.state==='delete'||item.abandonedUpload){
+                    // Insert first so stale uploads cannot resurrect an item deleted before publish.
+                    const tombstone={...rowOf(item),deleted_at:item.deleted_at,text_content:null};
+                    if(item.kind==='file'&&!item.drive_id){
+                        const originalProvider=item.uploadProvider??(item.uploadProvider===null?null:provider);
+                        if(originalProvider){
+                            const address=item.uploadId||(item.uploadProvider===undefined&&originalProvider==='yandex'?'yd:'+item.id:null);
+                            tombstone.drive_id='pending:'+originalProvider+(address?':'+address:'');
                         }
-                        const orphan=item.drive_id||await disk.find(item.id);
-                        if(!diskAlive())continue;
-                        if(orphan)await disk.remove(orphan);
                     }
-                    await mutateItem(item.key,current=>alive()&&current?.state==='delete'?{...current,state:'hidden'}:undefined);
+                    await client.insert(tombstone);
+                    if(!alive())return;
+                    // A local-only hide may reserve an unpublished ID but never delete an active cloud row.
+                    if(!item.abandonedUpload)await client.tombstone(item.id);
+                    await mutateItem(item.key,current=>alive()&&current?.deleted_at
+                        ?{...current,state:'hidden',abandonedUpload:false}:undefined);
                     continue;
                 }
                 if(item.kind==='file'&&!item.drive_id){
@@ -93,9 +96,18 @@ async function sync(force=false){
                         if(alive())fileError||='Файлы ждут подключения диска';
                         continue;
                     }
+                    if(item.uploadProvider&&item.uploadProvider!==provider){
+                        fileError||='Файл ждёт подключения исходного диска';
+                        continue;
+                    }
                     const stored=await get('blobs',item.key);
                     if(!diskAlive())continue;
                     if(!stored)throw Error('Локальный файл не найден');
+                    const uploadId=item.uploadId||await disk.reserveId(item.id);
+                    item=await mutateItem(item.key,current=>diskAlive()&&current?.state==='new'
+                        ?{...current,uploadProvider:provider,uploadId,
+                            legacyUpload:current.legacyUpload??current.uploadProvider===undefined}:undefined);
+                    if(!item||!diskAlive())continue;
                     const id=await disk.upload(stored.blob,item,percent=>{
                         if(diskAlive()){progress.set(item.id,percent);render();}
                     });
@@ -125,6 +137,18 @@ async function sync(force=false){
             if(row.user_id!==account||typeof row.id!=='string')continue;
             const key=localKey(row.id,runScope);
             await mutateItem(key,current=>alive()?mergeRemote(current,row,key,runScope):undefined);
+            if(!needsAttachmentCleanup(row,account,provider))continue;
+            if(!diskAlive()){
+                if(alive())fileError||='Удаление файлов ждёт подключения диска';
+                continue;
+            }
+            try{
+                const {expected,provisional}=attachmentCleanupTarget(row.drive_id);
+                const removed=await disk.removeAttachment(row.id,expected,provisional);
+                if(removed&&diskAlive())await client.cleanup(row.id);
+            }catch(error){
+                if(alive())fileError=transferError(error);
+            }
         }
         if(!alive())return;
         lastOk=true;syncError=fileError;
@@ -168,12 +192,82 @@ function askDelete(list){
     const revision=generation;
     $('confirmTitle').textContent=list.length===1?'Удалить объект?':`Удалить ${list.length} объектов?`;
     $('confirmText').textContent=legacyEnabled()&&list.some(item=>item.scope===scope)
-        ?'Облачные записи исчезнут на подключённых устройствах.':'Записи исчезнут с этого устройства.';
-    confirmAction=async()=>{await deleteItems(list,revision);toast('Удалено');};
+        ?'Записи исчезнут на всех устройствах. Вложения будут удалены с подключённого облачного диска.'
+        :'Записи исчезнут с этого устройства.';
+    confirmAction=async()=>{
+        await deleteItems(list,revision);
+        toast(list.some(item=>item.scope===scope&&legacyEnabled())?'Удаление из облака в очереди':'Удалено');
+    };
     $('confirmDialog').showModal();
 }
 async function copyText(text){try{await native('copy',{text});toast('Скопировано');return;}catch{}try{await navigator.clipboard.writeText(text);toast('Скопировано');}catch{const t=document.createElement('textarea');t.value=text;document.body.append(t);t.select();const ok=document.execCommand('copy');t.remove();toast(ok?'Скопировано':'Буфер обмена недоступен',!ok);}}
-async function download(x){try{const revision=generation, disk=drive;const sameAccount=()=>x.scope==='local'||(scope===x.scope&&revision===generation);let b=(await get('blobs',x.key))?.blob;if(!sameAccount())return;if(!b){if(!x.drive_id)throw Error('Файл ещё не синхронизирован');if(!legacyEnabled()||!verifiedDrive||!drive.ready)throw Error('Подключите соответствующий облачный диск в настройках');toast('Скачивание…');b=await disk.download(x.drive_id);if(!sameAccount()||!legacyEnabled()||disk!==drive)return;try{await cacheBlob(x.key,b,()=>sameAccount()&&legacyEnabled()&&disk===drive);}catch{/* download still works if local cache is full */}}if(!sameAccount())return;if(window.LinkUpNative){const id=await native('downloadBegin',{name:x.file_name,mime:x.mime_type||'application/octet-stream'});try{for(let off=0;off<b.size;off+=192*1024){if(!sameAccount())throw Error('Передача остановлена');const bytes=new Uint8Array(await b.slice(off,off+192*1024).arrayBuffer());let str='';for(let i=0;i<bytes.length;i+=8192)str+=String.fromCharCode(...bytes.subarray(i,i+8192));await native('downloadChunk',{id,data:btoa(str)});}if(!sameAccount())throw Error('Передача остановлена');await native('downloadEnd',{id});toast('Сохранено в Загрузки');}catch(e){await native('downloadAbort',{id}).catch(()=>{});throw e;}}else{const url=URL.createObjectURL(b),a=document.createElement('a');a.href=url;a.download=x.file_name;a.click();setTimeout(()=>URL.revokeObjectURL(url),60000);}}catch(e){toast(e.message,true);}}
+const BRIDGE_FILE_CHUNK=192*1024;
+
+async function saveAndroidDownload(item, allowed, writeFile){
+    if(!allowed())throw Error('Передача остановлена');
+    const id=await native('downloadBegin',{name:item.file_name,mime:item.mime_type||'application/octet-stream'});
+    try{
+        await writeFile(async bytes=>{
+            for(let offset=0;offset<bytes.length;offset+=BRIDGE_FILE_CHUNK){
+                if(!allowed())throw Error('Передача остановлена');
+                const block=bytes.subarray(offset,offset+BRIDGE_FILE_CHUNK);
+                let binary='';
+                for(let i=0;i<block.length;i+=8192)binary+=String.fromCharCode(...block.subarray(i,i+8192));
+                await native('downloadChunk',{id,data:btoa(binary)});
+            }
+        });
+        if(!allowed())throw Error('Передача остановлена');
+        await native('downloadEnd',{id});
+        toast('Сохранено в Загрузки');
+    }catch(error){
+        await native('downloadAbort',{id}).catch(()=>{});
+        throw error;
+    }
+}
+
+async function download(item){
+    try{
+        const revision=generation, disk=drive;
+        const sameAccount=()=>item.scope==='local'||(scope===item.scope&&revision===generation);
+        const remoteAllowed=()=>sameAccount()&&legacyEnabled()&&verifiedDrive&&disk===drive;
+        let blob=(await get('blobs',item.key))?.blob;
+        let allowed=sameAccount;
+        if(!sameAccount())return;
+        if(!blob){
+            if(!item.drive_id)throw Error('Файл ещё не синхронизирован');
+            if(!remoteAllowed()||!disk.ready)throw Error('Подключите соответствующий облачный диск в настройках');
+            allowed=remoteAllowed;
+            toast('Скачивание…');
+            if(window.LinkUpNative&&Number(item.byte_size)>8*1024*1024){
+                await saveAndroidDownload(item,allowed,async write=>{
+                    let received=0;
+                    await disk.download(item.drive_id,async bytes=>{
+                        received+=bytes.length;
+                        if(received>Number(item.byte_size))throw Error('Размер файла не совпадает с записью облака');
+                        await write(bytes);
+                    });
+                    if(received!==Number(item.byte_size))throw Error('Файл скачан не полностью');
+                });
+                return;
+            }
+            blob=await disk.download(item.drive_id);
+            if(!allowed())return;
+            try{await cacheBlob(item.key,blob,allowed);}catch{/* Download still works if local cache is full. */}
+        }
+        if(!allowed())return;
+        if(window.LinkUpNative){
+            await saveAndroidDownload(item,allowed,async write=>{
+                for(let offset=0;offset<blob.size;offset+=BRIDGE_FILE_CHUNK){
+                    await write(new Uint8Array(await blob.slice(offset,offset+BRIDGE_FILE_CHUNK).arrayBuffer()));
+                }
+            });
+        }else{
+            const url=URL.createObjectURL(blob), link=document.createElement('a');
+            link.href=url;link.download=item.file_name;link.click();
+            setTimeout(()=>URL.revokeObjectURL(url),60000);
+        }
+    }catch(error){toast(error.message,true);}
+}
 function action(e){const btn=e.target.closest('[data-action]');if(!btn)return;const x=items.find(a=>a.key===btn.closest('[data-id]')?.dataset.id);if(!x)return;switch(btn.dataset.action){case 'copy':copyText(x.text_content);break;case 'remove':askDelete([x]);break;case 'download':download(x);break;case 'open':if(x.kind==='file')download(x);else{viewed=x;$('viewText').textContent=x.text_content;$('viewDialog').showModal();}break;}}
 function openClean(){const options=[[1,'Старше суток'],[7,'Старше недели'],[30,'Старше месяца (30 дней)'],[90,'Старше 90 дней'],[0,'Вся история']];$('cleanOptions').innerHTML=options.map(([days,name])=>{const n=older(days).length;return `<button data-days="${days}" ${n?'':'disabled'}>${name}<span>${n}</span></button>`;}).join('');$('retention').value=String(read('linkup.retention.local',0));$('cleanDialog').showModal();}
 function older(days){return active().filter(x=>!days||Date.parse(x.created_at)<Date.now()-days*86400000);}async function retention(){if(retentionBusy)return;retentionBusy=true;try{const days=read('linkup.retention.local',0);if(days){const list=older(days).filter(x=>x.scope==='local');if(list.length)await deleteItems(list);}}finally{retentionBusy=false;}}
@@ -284,6 +378,8 @@ async function connectDrive() {
     setCloudBusy(true);
     try {
         const candidate=connectingDisk=makeDrive(), revision=generation;
+        await bindDiskScope(candidate,config.url,sb.session.user.id);
+        if(revision!==generation||!legacyEnabled())return;
         await verifyDisk(sb,candidate,config.diskProvider,$('diskToken').value,status);
         if(revision!==generation||!legacyEnabled())return;
         drive.disconnect();
@@ -371,16 +467,11 @@ async function importShare(){
                 let failed=false;
                 for(const file of incoming.files){
                     try{
-                        const parts=[];
-                        let offset=0;
-                        while(file.size<0||offset<file.size){
-                            const encoded=await native('shareRead',{id:incoming.id,index:file.index,offset});
-                            if(!encoded)break;
-                            const bytes=Uint8Array.from(atob(encoded),character=>character.charCodeAt(0));
-                            parts.push(bytes);offset+=bytes.length;
-                        }
-                        if(file.size>=0&&offset!==file.size)throw Error('Incomplete attachment');
-                        accepted.push(new File(parts,file.name||'file',{type:file.mime||'application/octet-stream'}));
+                        const response=await fetch(file.url,{cache:'no-store',redirect:'error'});
+                        if(!response.ok)throw Error('Вложение недоступно');
+                        const blob=await response.blob();
+                        if(file.size>=0&&blob.size!==file.size)throw Error('Вложение прочитано не полностью');
+                        accepted.push(new File([blob],file.name||'file',{type:file.mime||'application/octet-stream'}));
                     }catch{failed=true;}
                 }
                 await native('shareClear',{id:incoming.id});

@@ -2,6 +2,10 @@
 
 ## v0.2.2 — release candidate
 
+- Separated media connection, inactivity and overall deadlines. Google upload retries use the stored ID and confirmed ranges. Yandex uploads report progress without passing an OAuth token to the storage endpoint.
+- Retry cloud attachment deletion from a durable Supabase tombstone, including existing synchronized files. Verify the provider object and original account before deletion and preserve the queue across restart and disconnection.
+- Stream Android Share attachments into the WebView and large Android downloads into MediaStore. Keep the existing installation identity, local data and small attachment cache.
+
 - Hardened local Activity against wall-clock changes, repeated samples, overlapping app intervals, observed permission changes, and unanswered history reads.
 - Made Transfer submission atomic across text and attachments. Preserved local deletion during reconciliation, enforced project/session scope and applied bounded, cancelable cloud requests. Android Share preserves successive intents in order.
 - Reorganized Settings around device, cloud and disk. Android network diagnostics distinguish DNS, TLS, connection timeout, read timeout and HTTP while omitting project credentials and response bodies.

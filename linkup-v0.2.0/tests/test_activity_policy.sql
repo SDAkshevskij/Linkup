@@ -56,4 +56,36 @@ begin
         raise exception 'Owner could not remove their Activity history';
     end if;
 end $$;
+
+-- Transfer must reserve an unpublished ID as a tombstone without enabling cross-account writes.
+set local role authenticated;
+insert into public.linkup_items (id,user_id,kind,file_name,drive_id,device_name,device_id,deleted_at)
+values ('30000000-0000-0000-0000-000000000001',auth.uid(),'file','fixture.bin',
+        'pending:google:reserved-id','fixture','20000000-0000-0000-0000-000000000001',now());
+insert into public.linkup_items (id,user_id,kind,file_name,drive_id,device_name,device_id)
+values ('30000000-0000-0000-0000-000000000001',auth.uid(),'file','fixture.bin',
+        'reserved-id','fixture','20000000-0000-0000-0000-000000000001') on conflict (id) do nothing;
+set local request.jwt.claim.sub='00000000-0000-0000-0000-000000000002';
+do $$
+begin
+    update public.linkup_items set storage_deleted_at=clock_timestamp()
+    where id='30000000-0000-0000-0000-000000000001';
+    if found or exists (select 1 from public.linkup_items) then
+        raise exception 'Another account can read or acknowledge a Transfer tombstone';
+    end if;
+end $$;
+set local request.jwt.claim.sub='00000000-0000-0000-0000-000000000001';
+do $$
+begin
+    update public.linkup_items set storage_deleted_at=clock_timestamp()
+    where id='30000000-0000-0000-0000-000000000001'
+      and deleted_at is not null and storage_deleted_at is null;
+    if not found then raise exception 'Owner could not acknowledge Transfer cleanup'; end if;
+    update public.linkup_items set storage_deleted_at=null,deleted_at=null
+    where id='30000000-0000-0000-0000-000000000001';
+    if not exists (select 1 from public.linkup_items where deleted_at is not null
+      and storage_deleted_at is not null and drive_id='pending:google:reserved-id') then
+        raise exception 'A stale producer or retry resurrected a deleted attachment';
+    end if;
+end $$;
 rollback;

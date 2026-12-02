@@ -1,7 +1,11 @@
 package io.linkup.app;
 
 import android.content.Context;
+import android.content.ContentValues;
 import android.content.Intent;
+import android.net.Uri;
+import android.provider.MediaStore;
+import java.io.OutputStream;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
@@ -60,6 +64,50 @@ public class SmokeTest {
             waitTrue(scenario,"JSON.parse(LinkUpNative.call('shareList','{}')).value.text==='First synthetic share'");
             js(scenario,"window.linkupImportShare=window.resumeShares;window.linkupImportShare();true");
             waitTrue(scenario,"document.querySelector('#message').value==='First synthetic share\\nSecond synthetic share'");
+        }
+    }
+
+    @Test public void importsLargeSharedContentUriAndRevokesItsReadUrl() throws Exception {
+        Context context = ApplicationProvider.getApplicationContext();
+        ContentValues metadata = new ContentValues();
+        String name = "LinkUp-CI-Share-" + System.nanoTime() + ".bin";
+        metadata.put(MediaStore.Downloads.DISPLAY_NAME, name);
+        metadata.put(MediaStore.Downloads.MIME_TYPE, "application/octet-stream");
+        Uri file = context.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, metadata);
+        org.junit.Assert.assertNotNull(file);
+        try {
+            try (OutputStream output = context.getContentResolver().openOutputStream(file)) {
+                byte[] block = new byte[64 * 1024];
+                for (int i = 0; i < 192; i++) {
+                    block[0] = (byte)i;
+                    block[block.length - 1] = (byte)~i;
+                    output.write(block);
+                }
+            }
+            Intent route = new Intent(context, MainActivity.class)
+                    .setAction(Intent.ACTION_SEND).setType("application/octet-stream");
+            try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(route)) {
+                waitTrue(scenario, MobileUiTest.READY);
+                js(scenario, "window.shareReads=[];const get=window.fetch;"
+                        + "window.fetch=(url,options)=>{if(String(url).includes('/share/'))shareReads.push(url);"
+                        + "return get(url,options)};true");
+                scenario.onActivity(activity -> activity.startActivity(new Intent(activity.getIntent())
+                        .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        .putExtra(Intent.EXTRA_STREAM, file)));
+                waitTrue(scenario, "document.querySelector('#staged').textContent.includes('" + name + "')");
+                scenario.recreate();
+                js(scenario, "document.querySelector('#send').click();true");
+                waitTrue(scenario, "document.querySelector('#history').textContent.includes('" + name + "')");
+                js(scenario, "import('/ui/db.js').then(async db=>{const row=(await db.all('items'))"
+                        + ".find(x=>x.file_name==='" + name + "');const blob=(await db.get('blobs',row.key)).blob;"
+                        + "const sample=await blob.slice(-65536).arrayBuffer();"
+                        + "window.shareResult=shareReads.length===1 && blob.size===12582912"
+                        + " && new Uint8Array(sample)[0]===191 && new Uint8Array(sample)[65535]===64"
+                        + " && (await fetch(shareReads[0])).status===404;});true");
+                waitTrue(scenario, "window.shareResult===true");
+            }
+        } finally {
+            context.getContentResolver().delete(file, null, null);
         }
     }
 }
