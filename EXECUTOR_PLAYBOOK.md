@@ -12,12 +12,12 @@ Do not optimize for the fastest obvious implementation. For every substantial us
 
 1. Restate the actual user problem in product terms.
 2. Inspect the existing implementation and verify the current behavior before assuming documentation is correct.
-2a. Independently search upstream implementations and tests for each substantial subtask, follow OPEN_SOURCE_FIRST.md, record a reuse decision before coding. The planner must already include researched candidates in the task plan; executor validates actual source and license.
+2a. Apply the mandatory reuse gate in OPEN_SOURCE_FIRST.md before substantial coding. Inspect and build the complete suitable upstream block first; choose pinned repo/library/module import and dependency closure, preserve tests, and design thin adapters. Only implement gaps and required integration/security/UX. For a major rewrite of suitable code, document evidence and obtain explicit owner exception before writing it. A reference-only report is not implementation.
 3. Identify the state machine, persistence, OS integrations, network dependencies, lifecycle events, concurrency and failure modes touched by the change.
 4. Derive a test matrix before coding.
 5. For user-facing work, internally develop at least two materially different interaction/composition concepts. They must differ in structure or interaction, not merely colors, spacing or rounded corners.
 6. Choose the concept that is most understandable, fast, distinctive and robust.
-7. Implement the smallest coherent version of that concept without falling back to generic form/dashboard UI.
+7. Integrate the selected working open-source blocks and retained LinkUp code, implement thin adapters and real missing behavior, then build the complete required product without falling back to generic form/dashboard UI. Do not confuse smallest adapter with a reduced feature scope.
 8. Add automated tests at the appropriate layers and at least one real end-to-end path for each critical OS integration where technically possible.
 9. Inspect screenshots/artifacts, not only test exit codes.
 10. Update repository handoff docs with what is proven, what is inferred and what still requires physical-device validation.
@@ -221,6 +221,7 @@ Do not mark an item complete because code exists. Mark it complete only when the
 Do not publish a production release automatically after a feature PR unless the user explicitly requests it.
 
 A PR is not ready if:
+- a suitable complete upstream subsystem was independently recreated without an approved exception, or actual imported code, provenance, retained tests and production-path integration evidence are missing;
 - it technically works but the UX is generic;
 - it looks impressive but failure handling is weak;
 - CI is green but the real integration path was not exercised;
