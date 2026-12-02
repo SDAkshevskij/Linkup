@@ -1,3 +1,7 @@
+# Agent feature handoff — 2026-12-02
+
+Branch `feature/p0-agent` starts at main `bbf44f4`. The current Android changes implement official dynamic SIWC, protected account records, direct catalog/Responses and an approved SAF filename tool. The [verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md) lists reproducible commands, test boundaries and the physical Android scenario. Next close live verification, native Linux and workflow/runtime gaps in AGENT_MODULE.md. PR #8 remains separate. [Stabilization CI](https://github.com/SDAkshevskij/Linkup/actions/runs/46890855036)
+
 # Development status — 2026-11-28
 
 Historical validation for LinkUp v0.2.0. The Android build/lint fixes were merged into main via PR #1. [Pull request #1](https://github.com/SDAkshevskij/Linkup/pull/1) · [Successful Android CI](https://github.com/SDAkshevskij/Linkup/actions/runs/46025692710)

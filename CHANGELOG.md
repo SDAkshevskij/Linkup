@@ -1,5 +1,9 @@
 # Changelog
 
+## Agent development branch
+
+- Added Android Sign in with ChatGPT, protected account profiles, direct Responses streaming and owner-approved SAF filename search for review. The complete v0.3.0 contract and physical validation remain open.
+
 ## Unreleased — Activity reliability and cloud containment
 
 - Repaired Android foreground bootstrap and Linux X11 diagnostics. Rendered local SQLite history independently of cloud access and moved source permissions into integrated controls.

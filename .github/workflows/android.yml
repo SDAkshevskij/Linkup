@@ -47,6 +47,14 @@ jobs:
       - name: Shared logic tests
         working-directory: linkup-v0.2.0
         run: node --test tests/*.mjs
+      - name: Native Agent OAuth loopback test
+        working-directory: linkup-v0.2.0
+        run: |
+          oauth_src=android/app/src/main/java/io/linkup/app/agent
+          mkdir -p "$RUNNER_TEMP/agent-oauth"
+          javac --release 17 -d "$RUNNER_TEMP/agent-oauth" \
+            "$oauth_src/ChatGptOAuth.java" "$oauth_src/ChatGptLoopback.java" tests/AgentOAuthTest.java
+          java -cp "$RUNNER_TEMP/agent-oauth" io.linkup.app.agent.AgentOAuthTest
       - name: Set up Android SDK 35
         uses: android-actions/setup-android@v3
         with:

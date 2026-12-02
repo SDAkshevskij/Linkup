@@ -1,0 +1,94 @@
+package io.linkup.app.agent;
+
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.core.app.ApplicationProvider;
+import android.content.Context;
+import org.json.JSONArray;
+import org.json.JSONObject;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.IOException;
+import java.io.StringReader;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.security.Signature;
+import java.security.interfaces.RSAPublicKey;
+import java.util.Base64;
+import java.util.concurrent.TimeUnit;
+import static org.junit.Assert.*;
+
+@RunWith(AndroidJUnit4.class)
+public class AgentProtocolTest {
+    private static final long NOW = 1796000000;
+    private static final String CLIENT = "oaiapp_synthetic";
+
+    @Test public void verifiesSignedIdentityAndRejectsOtherAccountContext() throws Exception {
+        KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+        generator.initialize(2048);
+        KeyPair pair = generator.generateKeyPair();
+        RSAPublicKey key = (RSAPublicKey) pair.getPublic();
+        JSONObject jwk = new JSONObject().put("kid","fixture").put("kty","RSA").put("alg","RS256").put("use","sig")
+                .put("n",encode(key.getModulus().toByteArray())).put("e",encode(key.getPublicExponent().toByteArray()));
+        JSONObject jwks = new JSONObject().put("keys",new JSONArray().put(jwk));
+        JSONObject claims = new JSONObject().put("iss",ChatGptOAuth.ISSUER).put("sub","synthetic")
+                .put("aud",CLIENT).put("iat",NOW-5).put("exp",NOW+60).put("nonce","fixture-nonce");
+        String token = sign(pair,claims);
+        assertEquals("synthetic",ChatGptIdentity.verify(token,jwks,CLIENT,"fixture-nonce",NOW).subject());
+        assertThrows(IllegalArgumentException.class,()->ChatGptIdentity.verify(token,jwks,CLIENT,"wrong",NOW));
+        assertThrows(IllegalArgumentException.class,()->ChatGptIdentity.verify(token,jwks,"other","fixture-nonce",NOW));
+        assertThrows(IllegalArgumentException.class,()->ChatGptIdentity.verify(token,jwks,CLIENT,"fixture-nonce",NOW+120));
+        String forged = sign(generator.generateKeyPair(),claims);
+        assertThrows(IllegalArgumentException.class,()->ChatGptIdentity.verify(forged,jwks,CLIENT,"fixture-nonce",NOW));
+        JSONObject ambiguous = new JSONObject().put("keys",new JSONArray().put(jwk).put(jwk));
+        assertThrows(IllegalArgumentException.class,()->ChatGptIdentity.verify(token,ambiguous,CLIENT,"fixture-nonce",NOW));
+    }
+
+    @Test public void waitsForCompletedEventAndRejectsTruncationOrCancellation() throws Exception {
+        String done = "data: {\"type\":\"response.completed\",\"response\":{\"status\":\"completed\",\"output\":[]}}\r\n\r\n";
+        String delta = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"fixture\"}\n\n";
+        String incomplete = "data: {\"type\":\"response.incomplete\"}\n\n";
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(3);
+        var active = new ChatGptHttp.Cancellation();
+        assertEquals("completed",ChatGptResponses.completed(reader(delta+done),active,deadline).getString("status"));
+        assertThrows(IOException.class,()->ChatGptResponses.completed(reader(delta),active,deadline));
+        assertThrows(IOException.class,()->ChatGptResponses.completed(reader(incomplete+done),active,deadline));
+        active.cancel();
+        assertThrows(IOException.class,()->ChatGptResponses.completed(reader(done),active,deadline));
+    }
+
+    @Test public void storesCredentialBundleInKeystoreAndDetectsAlteredBytes() throws Exception {
+        Context app=ApplicationProvider.getApplicationContext();
+        File file=File.createTempFile("agent-vault-ci","",app.getCacheDir());
+        try {
+            AgentVault vault=new AgentVault(file);
+            String canary="SYNTHETIC_ACCESS_TOKEN";
+            vault.write(new JSONObject().put("access",canary));
+            assertEquals(canary,vault.read().getString("access"));
+            byte[] data=Files.readAllBytes(file.toPath());
+            assertFalse(new String(data,StandardCharsets.ISO_8859_1).contains(canary));
+            data[data.length-1]^=1;
+            Files.write(file.toPath(),data);
+            assertThrows(java.security.GeneralSecurityException.class,vault::read);
+        } finally {
+            assertTrue(file.delete());
+        }
+    }
+
+    private static BufferedReader reader(String data) {return new BufferedReader(new StringReader(data));}
+
+    private static String sign(KeyPair key,JSONObject claims) throws Exception {
+        String h = encode("{\"alg\":\"RS256\",\"kid\":\"fixture\"}".getBytes(StandardCharsets.UTF_8));
+        String payload = h+"."+encode(claims.toString().getBytes(StandardCharsets.UTF_8));
+        Signature signer=Signature.getInstance("SHA256withRSA");
+        signer.initSign(key.getPrivate());
+        signer.update(payload.getBytes(StandardCharsets.US_ASCII));
+        return payload+"."+encode(signer.sign());
+    }
+
+    private static String encode(byte[] bytes) {return Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);}
+}

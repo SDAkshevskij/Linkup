@@ -4,6 +4,8 @@ Priority contract (owner): P0 = immediate blocker or urgent safety containment; 
 
 ## P0-AGENT — complete independent LinkUp Agent (first feature priority, proposed v0.3.0)
 
+The independent Android SIWC, streaming task loop and SAF filename search are under review on `feature/p0-agent`. See [implementation and evidence boundaries](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md). A1–A6 and the signed release gate remain open.
+
 OWNER OVERRIDE: highest development priority for the next feature release, ahead of keyboard and general UX. [AGENT_MODULE.md](AGENT_MODULE.md) is binding. Finish the pending stabilization release separately without unnecessary new audit cycles. Start Agent immediately on its own branch; existing urgent security containment remains binding. Local direct inference and native tools do not require E2EE or the other device; remote actions and shared sensitive data require S1–S5. No PC-hosted Codex, local LLM, mandatory paid API or demo-only release. Full supported product acceptance, not a vertical slice, is the release gate.
 
 - [ ] A0 — Reconcile v0.2.2 and current main, preserve release and data compatibility; start separate Agent feature branch.
