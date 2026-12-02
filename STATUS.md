@@ -10,6 +10,10 @@ On `c0490b6` the API 36 cutout run also exercised real offline Activity collecti
 
 The local signed-upgrade script completed with exit 0 on API 36. Disposable keys verified data retention through the branch's version-code 2 → 3 exercise and rejection of an incompatible signature. The release-lint Metaspace limit in the project build was raised after the Android CI upgrade job exhausted the default. [CI diagnostic](https://github.com/SDAkshevskij/Linkup/actions/runs/46934542321/job/143652437984)
 
+The Linux fixture now uses XTerm windows with an explicit X11 resource class. All 12 Linux integration tests passed on three consecutive runs with actual Xvfb/Openbox, Qt WebEngine and the packaged updater. The Kotlin groups use the Google-hosted Maven Central mirror after repeated CI HTTP 429 responses. [Failed resolution and fixture logs](https://github.com/SDAkshevskij/Linkup/actions/runs/46935187441)
+
+The compact 320×640 API 36 run passed all seven Agent tests. Both the task action and sign-in button stayed inside the open dialog after rotation. The screenshot test checks the actual header pixels before writing the landscape artifact. [Current PR checks and artifacts](https://github.com/SDAkshevskij/Linkup/pull/9/checks)
+
 Next on `feature/p0-agent`, apply the same native permission boundary to the vendored Accessibility controller and OpenRing executor/worker, then verify real approved foreground actions, revocation and offline scheduling. Linux, physical SIWC, S1–S5 and the full release gate remain open. PR #8 stays separate. [Agent PR](https://github.com/SDAkshevskij/Linkup/pull/9) · [Stabilization CI](https://github.com/SDAkshevskij/Linkup/actions/runs/46890855036)
 
 # Development status — 2026-11-28

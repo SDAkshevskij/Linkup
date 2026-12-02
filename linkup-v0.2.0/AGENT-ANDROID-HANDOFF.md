@@ -52,6 +52,10 @@
 
 Два запуска Android CI получили HTTP 429 от Maven Central при загрузке Kotlin 2.0.21. Для групп Kotlin и их зависимости IntelliJ добавлено зеркало Google по HTTPS. POM плагина, BOM и плагина сериализации побайтово совпали с Maven Central. Повторный отказ подготовки X11-окна в CI привёл к замене вспомогательного окна Qt на XTerm с явным `WM_CLASS`. Тест ждёт регистрации окна Openbox, сверяет PID и состояние `IsViewable`, затем проверяет настоящий сбор и Qt WebEngine. [Android CI](https://github.com/SDAkshevskij/Linkup/actions/runs/46935187441/job/143654813932) · [Linux CI](https://github.com/SDAkshevskij/Linkup/actions/runs/46935187441/job/143654814061) · [Зеркало Google](https://docs.cloud.google.com/buildpacks/java) · [Параметры XTerm](https://invisible-island.net/xterm/manpage/xterm.html)
 
+Проверка на компактных 320×640 показала, что при полезном альбомном окне 603×244 кнопка выходила за край диалога на 14 px. Низкий вариант теперь использует компактный заголовок, две колонки и короткое поле задачи. Тест проверяет доступность обеих кнопок и сохраняет альбомный снимок после появления на экране правой части заголовка диалога. Это отделяет результат DOM-измерения от обновления кадра на Android.
+
+Повторная сборка APK, instrumentation APK, `lintDebug` и JVM-тесты завершились успешно. На API 36 с `wm size 320x640` и плотностью 160 запуск `adb shell am instrument -w -e class io.linkup.app.AgentUiTest,io.linkup.app.agent.AgentProtocolTest io.linkup.app.test/androidx.test.runner.AndroidJUnitRunner` сообщил `OK (7 tests)`. Визуальная проверка подтвердила, что обе кнопки видны в альбомном кадре. [Проверки PR #9](https://github.com/SDAkshevskij/Linkup/pull/9/checks)
+
 ## Ворота полного релиза
 
 Нужны независимый Linux runtime с Secret Service, инструменты чтения, записи и перемещения, операции LinkUp, Accessibility с проверкой окон и постусловий, библиотека сценариев, локальное исполнение и расписания, журнал и восстановление задач, A6, S1–S5 и проверка на физическом телефоне.

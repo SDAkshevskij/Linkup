@@ -32,11 +32,13 @@ From repository root:
 cd linkup-v0.2.0
 node --test tests/*.mjs
 python3 -m unittest discover -s tests -p 'test_*.py'
+# The full Linux suite uses Xvfb, Openbox, XTerm, X11 utilities and Qt WebEngine.
 LINKUP_TEST_WEBENGINE=1 LINKUP_TEST_X11=1 LIBGL_ALWAYS_SOFTWARE=1 \
   QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu xvfb-run -a \
   /usr/bin/python3 -m unittest discover -s tests -p 'test_*.py' -v
 cd android
-gradle :app:assembleDebug :app:lintDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest
+gradle :app:assembleDebug :app:lintDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest \
+  :phoneuse-engine:testDebugUnitTest :openring-runtime:testDebugUnitTest
 # With an authorized connected test emulator:
 gradle :app:connectedDebugAndroidTest
 # These scripts reset LinkUp on a disposable emulator and change its display settings for the mobile suite:

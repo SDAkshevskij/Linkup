@@ -15,6 +15,7 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Predicate;
 import static io.linkup.app.WebViewProbe.js;
 import static io.linkup.app.WebViewProbe.waitTrue;
 import static org.junit.Assert.assertNotNull;
@@ -38,6 +39,11 @@ public class MobileScreenshotTest {
     }
 
     static void capture(ActivityScenario<MainActivity> scenario, String name) throws Exception {
+        capture(scenario, name, bitmap -> true);
+    }
+
+    static void capture(ActivityScenario<MainActivity> scenario, String name,
+                        Predicate<Bitmap> frameReady) throws Exception {
         js(scenario, "window.linkupScreenshotFrame=false;"
                 + "requestAnimationFrame(()=>requestAnimationFrame(()=>window.linkupScreenshotFrame=true));true");
         waitTrue(scenario, "window.linkupScreenshotFrame===true");
@@ -51,8 +57,20 @@ public class MobileScreenshotTest {
         assertTrue("WebView drew the screenshot frame", drawn.await(10, TimeUnit.SECONDS));
         UiAutomation automation = InstrumentationRegistry.getInstrumentation().getUiAutomation();
         automation.waitForIdle(500, 5000);
-        Bitmap shot = automation.takeScreenshot();
-        assertNotNull("screen capture", shot);
+        Bitmap shot = null;
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);
+        do {
+            Bitmap frame=automation.takeScreenshot();
+            if (frame != null) {
+                if (frameReady.test(frame)) {
+                    shot=frame;
+                    break;
+                }
+                frame.recycle();
+            }
+            Thread.sleep(150);
+        } while (System.nanoTime()<deadline);
+        assertNotNull("screen capture contains the rendered layout", shot);
         try {
             if (Build.VERSION.SDK_INT >= 31) {
                 // Gradle uninstalls the tested app, including its external files.
