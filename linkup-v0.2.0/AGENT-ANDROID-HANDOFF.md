@@ -42,6 +42,10 @@
 
 На `bd1ba46` повторная сборка с `:app:assembleDebugAndroidTest` и прогон `adb shell am instrument -w io.linkup.app.test/androidx.test.runner.AndroidJUnitRunner` на эмуляторе API 36 вернули `BUILD SUCCESSFUL` и `OK (18 tests)`. Все семь проверок Agent выполнены. Два старых теста потребовали флагов `requireCutout` и `upgradePhase` и пропущены условиями самих тестов. Следующие проверки и снимки публикуются в CI. [Проверки PR #9](https://github.com/SDAkshevskij/Linkup/pull/9/checks)
 
+На `c0490b6` сборка, lint и эмуляторный прогон с системным вырезом и `-e requireCutout true` также прошли. Activity собрал реальный переход в Android Settings в режиме без сети. Снимки портрета, альбомного режима и черновика сделаны из WebView. В альбомном кадре кнопка запуска целиком видна рядом с моделью. Проверка подписанного обновления требует отдельного запуска.
+
+В Linux разбор [падения CI](https://github.com/SDAkshevskij/Linkup/actions/runs/46934342682/job/143651707617) показал, что вспомогательное окно завершалось до проверки сборщика. Фикстура теперь дожидается регистрации XID в Openbox и состояния `IsViewable`. Проверки реального фокуса, записи SQLite и Qt остаются в тесте. На локальном Xvfb/Openbox и Qt WebEngine команда `xvfb-run -a /usr/bin/python3 -m unittest discover -s tests -p 'test_*.py' -v` с `LINKUP_TEST_X11=1 LINKUP_TEST_WEBENGINE=1` прошла все 12 тестов.
+
 ## Ворота полного релиза
 
 Нужны независимый Linux runtime с Secret Service, инструменты чтения, записи и перемещения, операции LinkUp, Accessibility с проверкой окон и постусловий, библиотека сценариев, локальное исполнение и расписания, журнал и восстановление задач, A6, S1–S5 и проверка на физическом телефоне.
