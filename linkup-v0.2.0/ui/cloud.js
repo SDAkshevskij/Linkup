@@ -209,10 +209,14 @@ export class Drive{
    if(!location||https(location).origin!=='https://www.googleapis.com')throw Error('Drive не вернул доверенный адрес загрузки');
    transfer.progress();
    const chunk=8*1024*1024;
-   const send=async (range,body)=>{
+   const send=async (range,body,offset)=>{
     if(transfer.signal.aborted)throw new Error('Передача отменена');
-    const response=await secureFetch(location,{signal:transfer.signal,method:'PUT',
-     headers:{...this.authHeaders(),'Content-Type':mime,'Content-Range':range},body},true);
+    const headers={...this.authHeaders(),'Content-Type':mime,'Content-Range':range};
+    const response=body&&typeof XMLHttpRequest==='function'
+     ?await uploadWithProgress(location,body,transfer,{headers,update:loaded=>{
+      update(Math.min(99,Math.floor((offset+loaded)/file.size*100)));
+     }})
+     :await secureFetch(location,{signal:transfer.signal,method:'PUT',headers,body},true);
     if(response.status===401)this.token=null;
     return response;
    };
@@ -221,7 +225,7 @@ export class Drive{
     const end=Math.min(offset+chunk,file.size);
     let response;
     try{
-     response=await send(`bytes ${offset}-${end-1}/${file.size}`,file.slice(offset,end));
+     response=await send(`bytes ${offset}-${end-1}/${file.size}`,file.slice(offset,end),offset);
      if(response.status>=500){response.body?.cancel().catch(()=>{});response=null;}
     }catch(error){if(!(error instanceof TypeError)||transfer.signal.aborted)throw error;}
     if(!response)response=await send(`bytes */${file.size}`);
@@ -327,8 +331,13 @@ export class YandexDrive {
    if(endpoint.port||!/^uploader[a-z0-9-]*\.disk\.yandex\.net$/i.test(endpoint.hostname)){
     throw Error('Яндекс Диск не вернул доверенный адрес загрузки');
    }
-   if(typeof XMLHttpRequest==='function')await uploadWithProgress(endpoint.href,file,transfer,update);
-   else await checkOnly(await secureFetch(endpoint.href,{method:'PUT',body:file,signal:transfer.signal}));
+   // The delegated binary endpoint gets no OAuth header.
+   const response=typeof XMLHttpRequest==='function'
+    ?await uploadWithProgress(endpoint.href,file,transfer,{update:loaded=>{
+     update(Math.min(99,Math.floor(loaded/file.size*100)));
+    }})
+    :await secureFetch(endpoint.href,{method:'PUT',body:file,signal:transfer.signal});
+   await checkOnly(response);
    update(100);
    return 'yd:'+id;
   },signal);

@@ -204,3 +204,46 @@ test('real socket streams bytes and closes an interrupted request without passin
         server.close();
     }
 });
+
+test('browser Drive upload observes actual byte progress before the chunk is acknowledged',async t=>{
+    const location='https://www.googleapis.com/upload/test-session';
+    let sent, rawHeaders;
+    class BrowserRequest {
+        upload={};
+        open(method,url){assert.equal(method,'PUT');assert.equal(url,location);}
+        setRequestHeader(name,value){(rawHeaders??={})[name]=value;}
+        send(blob){
+            sent=blob.size;
+            this.timer=setInterval(()=>{
+                this.loaded=(this.loaded??0)+1;
+                this.upload.onprogress({loaded:this.loaded});
+                if(this.loaded===7){
+                    clearInterval(this.timer);
+                    this.upload.onload();
+                    this.status=201;
+                    this.responseText='{"id":"stored"}';
+                    this.responseURL=location;
+                    this.onload();
+                }
+            },12);
+        }
+        getResponseHeader(){return null;}
+        abort(){clearInterval(this.timer);this.onabort();}
+    }
+    const original=globalThis.XMLHttpRequest;
+    globalThis.XMLHttpRequest=BrowserRequest;
+    t.after(()=>{globalThis.XMLHttpRequest=original;});
+    t.mock.method(globalThis,'fetch',async url=>{
+        if(new URL(url).searchParams.has('spaces'))return json({files:[]});
+        if(new URL(url).searchParams.has('uploadType'))return new Response(null,{headers:{Location:location}});
+        throw Error('Expected the browser progress stream for the chunk');
+    });
+    const disk=new Drive('fixture');await disk.connect('fixture');
+    disk.transferTimeouts={connect:250,idle:45,total:350};
+    const progress=[];
+    assert.equal(await disk.upload(new Blob(['tooling']),{id},n=>progress.push(n)),'stored');
+    assert.equal(sent,7);
+    assert.equal(rawHeaders.Authorization,'Bearer fixture');
+    assert.equal(rawHeaders['Content-Range'],'bytes 0-6/7');
+    assert.ok(progress.some(value=>value>0&&value<100));
+});

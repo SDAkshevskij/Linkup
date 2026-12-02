@@ -11,6 +11,8 @@ import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import org.junit.Test;
 import org.junit.runner.RunWith;
+import org.json.JSONObject;
+import static org.junit.Assert.assertEquals;
 import static io.linkup.app.WebViewProbe.js;
 import static io.linkup.app.WebViewProbe.waitTrue;
 
@@ -98,13 +100,36 @@ public class SmokeTest {
                 scenario.recreate();
                 js(scenario, "document.querySelector('#send').click();true");
                 waitTrue(scenario, "document.querySelector('#history').textContent.includes('" + name + "')");
-                js(scenario, "import('/ui/db.js').then(async db=>{const row=(await db.all('items'))"
-                        + ".find(x=>x.file_name==='" + name + "');const blob=(await db.get('blobs',row.key)).blob;"
-                        + "const sample=await blob.slice(-65536).arrayBuffer();"
-                        + "window.shareResult=shareReads.length===1 && blob.size===12582912"
-                        + " && new Uint8Array(sample)[0]===191 && new Uint8Array(sample)[65535]===64"
-                        + " && (await fetch(shareReads[0])).status===404;});true");
-                waitTrue(scenario, "window.shareResult===true");
+                js(scenario, """
+                    (() => {
+                      const opening=indexedDB.open('linkup-v1',1);
+                      opening.onsuccess=()=>{
+                        const db=opening.result;
+                        const tx=db.transaction(['items','blobs'],'readonly');
+                        const items=tx.objectStore('items').getAll();
+                        items.onsuccess=()=>{
+                          const item=items.result.find(x=>x.file_name==='%s');
+                          const data=tx.objectStore('blobs').get(item.key);
+                          data.onsuccess=async()=>{
+                            const blob=data.result.blob;
+                            const sample=new Uint8Array(await blob.slice(-65536).arrayBuffer());
+                            const count=window.shareReads.length;
+                            const stale=await fetch(window.shareReads[0]).then(r=>r.status,()=>-1);
+                            window.shareEvidence={count,size:blob.size,start:sample[0],end:sample[65535],stale};
+                            db.close();
+                          };
+                        };
+                      };
+                      return true;
+                    })()
+                    """.formatted(name));
+                waitTrue(scenario, "Boolean(window.shareEvidence)");
+                JSONObject evidence=new JSONObject(js(scenario,"window.shareEvidence"));
+                assertEquals("stream requests",1,evidence.getInt("count"));
+                assertEquals("stored file size",12582912,evidence.getInt("size"));
+                assertEquals("last block first byte",191,evidence.getInt("start"));
+                assertEquals("last block last byte",64,evidence.getInt("end"));
+                assertEquals("stale capability",404,evidence.getInt("stale"));
             }
         } finally {
             context.getContentResolver().delete(file, null, null);

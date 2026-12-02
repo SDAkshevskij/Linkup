@@ -76,34 +76,36 @@ export async function receiveFile(response, transfer, sink) {
     }
 }
 
-export function uploadWithProgress(url, file, transfer, update) {
+export function uploadWithProgress(url, file, transfer, {headers = {}, update}) {
     return new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
         const abort = () => xhr.abort();
-        const finish = (error) => {
+        const finish = (error, response) => {
             transfer.signal.removeEventListener('abort', abort);
             if (error) reject(error);
-            else resolve();
+            else resolve(response);
         };
         xhr.open('PUT', url);
-        // This is a delegated Yandex storage URL. OAuth headers are never sent here.
+        for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value);
         let sent = 0;
         xhr.upload.onprogress = event => {
             if (event.loaded > sent) {
                 sent = event.loaded;
                 transfer.progress();
-                update(Math.min(99, Math.floor(event.loaded / file.size * 100)));
+                update(event.loaded);
             }
         };
         xhr.upload.onload = transfer.progress;
         xhr.onload = () => {
             if (!xhr.responseURL || new URL(xhr.responseURL).origin !== new URL(url).origin) {
                 finish(new Error('Неожиданный адрес ответа хранилища'));
-            } else if (xhr.status < 200 || xhr.status >= 300) {
-                finish(Object.assign(new Error('Ошибка записи на диск'), {status: xhr.status}));
-            } else finish();
+                return;
+            }
+            const range = xhr.getResponseHeader('Range');
+            const body = [204, 205, 304].includes(xhr.status) ? null : xhr.responseText;
+            finish(null, new Response(body, {status: xhr.status, headers: range ? {Range: range} : {}}));
         };
-        xhr.onerror = () => finish(new Error('Не удалось передать файл'));
+        xhr.onerror = () => finish(new TypeError('Не удалось передать файл'));
         xhr.onabort = () => finish(new Error('Передача отменена'));
         if (transfer.signal.aborted) finish(new Error('Передача отменена'));
         else {
