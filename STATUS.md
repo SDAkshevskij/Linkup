@@ -4,6 +4,8 @@ PR #9 uses branch `feature/p0-agent` with main `b668a82` merged. Android tasks n
 
 Code checkpoint `062b26b` builds debug and instrumentation APKs. Local Gradle reported 256 module checks and lint with 0 errors and 10 warnings. Android test compilation fixes the instance/statically invoked display API that stopped the previous GitHub run. [Previous CI failure](https://github.com/SDAkshevskij/Linkup/actions/runs/46908065598)
 
+On `bd1ba46` the local API 36 emulator reported `OK (18 tests)`, with two conditional checks awaiting their Activity/upgrade arguments. All seven Agent checks ran, including native battery, Keystore, SSE terminal states, rotation, draft rendering and virtual-display launch policy. [API 35 CI checkpoint](https://github.com/SDAkshevskij/Linkup/actions/runs/46934342682) · [Current PR checks](https://github.com/SDAkshevskij/Linkup/pull/9/checks)
+
 Next on `feature/p0-agent`, apply the same native permission boundary to the vendored Accessibility controller and OpenRing executor/worker, then verify real approved foreground actions, revocation and offline scheduling. Linux, physical SIWC, S1–S5 and the full release gate remain open. PR #8 stays separate. [Agent PR](https://github.com/SDAkshevskij/Linkup/pull/9) · [Stabilization CI](https://github.com/SDAkshevskij/Linkup/actions/runs/46890855036)
 
 # Development status — 2026-11-28

@@ -15,6 +15,8 @@ OWNER OVERRIDE: highest development priority for the next feature release, ahead
 - [ ] A4 — Complete reusable locally executed model-authored workflow runtime, script library, edit/review, local scheduling, offline execution, budgets and safe cancellation. Evaluate isolated QuickJS only under separate security gate.
 - [ ] A5 — Complete Android/Linux Agent UI, independent task entry, model selection, local history, scheduling, permissions, approvals, progress, results, restart/cancel/recovery; finish applicable S1–S5 for encrypted cross-device task lifecycle.
 - [ ] A6 — Verify independent virtual-display capabilities on Android and implement supported mode; explicit evidence and owner-approved exclusion required if platform cannot support it without additional privileges.
+  - [x] On a standard API 36 emulator, create a private display and verify that Android denies ordinary LinkUp and Settings Activity launches on it. Both launch checks succeed on the default display. [Test and upstream rules](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
+  - [ ] Verify authorized alternatives and actual isolated input on supported APIs/device classes. Obtain the owner's decision on any unsupported mode.
 - [ ] Full release gate — task-general multi-tool planning/replanning across distinct capability families, no hardcoded task router or folder-centric UI; live SIWC + tools, real OS integration, sandbox/policy, cross-device E2EE, physical-device validation, adversarial tests, regression/upgrade, finished UI, signed-release readiness and owner approval. No mock-only or prototype release, no automatic publication.
 
 ## P0 — restore existing functionality and contain privacy risk

@@ -34,7 +34,9 @@ public class AgentUiTest {
             waitTrue(scenario,"innerWidth>innerHeight && innerWidth>"+portraitWidth
                     +" && document.querySelector('#agentRoom').open && document.querySelector('#agentRun').disabled"
                     +" && (()=>{const r=document.querySelector('#agentRoom').getBoundingClientRect();"
-                    +"return Math.abs(r.left+r.right-innerWidth)<4 && r.bottom<=innerHeight+1})()");
+                    +"const run=document.querySelector('#agentRun').getBoundingClientRect();"
+                    +"return Math.abs(r.left+r.right-innerWidth)<4 && r.bottom<=innerHeight+1"
+                    +" && (innerWidth<650 || run.bottom<=r.bottom+1)})()");
             MobileScreenshotTest.capture(scenario,"agent-landscape");
         }
     }

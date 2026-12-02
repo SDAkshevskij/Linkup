@@ -152,3 +152,4 @@
 @media (max-width:650px){.agent-layout{grid-template-columns:1fr}.agent-work{padding:16px}.agent-controls{border-left:0;border-top:1px solid #303932;padding:12px 16px}.agent-heading{padding:12px 16px}}
 @media (pointer:coarse){.agent-room{scrollbar-width:none}.agent-room::-webkit-scrollbar{display:none}.agent-work textarea{resize:none}}
 @media (max-height:460px) and (orientation:landscape){.agent-heading{padding:10px 24px}.agent-heading h2{font-size:36px}.agent-work,.agent-controls{padding:12px 20px}}
+@media (min-width:650px) and (max-height:460px) and (orientation:landscape){.agent-tools .primary{width:auto;margin:0}}
