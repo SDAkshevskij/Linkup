@@ -3,6 +3,7 @@
 ## Agent development branch
 
 - Added Android Sign in with ChatGPT, protected account profiles, direct Responses streaming and owner-approved SAF filename search for review. The complete v0.3.0 contract and physical validation remain open.
+- Replaced the Android task loop with OpenPhoneUse's Kotlin engine, tool executor and registry. Kept LinkUp's SIWC account and transport code. Added the donor's device status tool without a folder grant, and OpenRing workflow drafts that require review before use. [Pinned sources and test provenance](THIRD_PARTY.md)
 
 ## Unreleased — Activity reliability and cloud containment
 

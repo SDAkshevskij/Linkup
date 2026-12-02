@@ -61,21 +61,19 @@ export function initAgentAccount(){
         const steps=element('agentSteps'), trace=data.task?.actions||[];
         steps.replaceChildren(...trace.map(entry=>{
             const step=document.createElement('li');
-            const names=entry.names||[];
-            const title=document.createElement('span');
-            title.textContent=entry.error?'Поиск отклонён.':names.length?
-                'Найдено файлов: '+names.length:'Совпадений нет';
-            step.append(title);
-            if(names.length){
+            const label=document.createElement('span');
+            label.textContent=entry.description||'Действие агента';
+            step.append(label);
+            if(entry.result?.names?.length){
                 const found=document.createElement('ul');
-                for(const name of names){
+                for(const name of entry.result.names){
                     const item=document.createElement('li');
                     item.textContent=name;
                     found.append(item);
                 }
                 step.append(found);
             }
-            if(entry.limited){
+            if(entry.result?.limited){
                 const note=document.createElement('small');
                 note.textContent='Проверена часть папки.';
                 step.append(note);
@@ -86,6 +84,9 @@ export function initAgentAccount(){
         const result=element('agentResult');
         result.textContent=data.task?.text||'';
         result.hidden=!result.textContent;
+        const draft=element('agentDraftSource');
+        draft.textContent=data.task?.draft||'';
+        element('agentDraft').hidden=!draft.textContent;
         if(!data.plan)loadedAccount='';
         if(data.plan&&phase==='idle'&&data.active!==loadedAccount&&!models.length){
             loadedAccount=data.active;

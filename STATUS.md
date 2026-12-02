@@ -1,6 +1,8 @@
 # Agent feature handoff — 2026-12-02
 
-Branch `feature/p0-agent` starts at main `bbf44f4`. The current Android changes implement official dynamic SIWC, protected account records, direct catalog/Responses and an approved SAF filename tool. The [verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md) lists reproducible commands, test boundaries and the physical Android scenario. Next close live verification, native Linux and workflow/runtime gaps in AGENT_MODULE.md. PR #8 remains separate. [Stabilization CI](https://github.com/SDAkshevskij/Linkup/actions/runs/46890855036)
+PR #9 uses branch `feature/p0-agent` with main `b668a82` merged. Android tasks now run through the imported OpenPhoneUse loop, executor and registry over LinkUp's existing SIWC and direct Responses transport. The model can ask for battery status without a folder and prepare OpenRing workflow drafts for review. [Donor versions, licenses and patches](THIRD_PARTY.md) · [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
+
+Next on `feature/p0-agent`, apply the same native permission boundary to the vendored Accessibility controller and OpenRing executor/worker, then verify real approved foreground actions, revocation and offline scheduling. Linux, physical SIWC, S1–S5 and the full release gate remain open. PR #8 stays separate. [Agent PR](https://github.com/SDAkshevskij/Linkup/pull/9) · [Stabilization CI](https://github.com/SDAkshevskij/Linkup/actions/runs/46890855036)
 
 # Development status — 2026-11-28
 
