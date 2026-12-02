@@ -8,6 +8,8 @@ if(!crypto.randomUUID)crypto.randomUUID=()=>{const a=crypto.getRandomValues(new 
 const mobile=/Android|iPhone|iPad/i.test(navigator.userAgent);let config=read('linkup.config',{deviceName:mobile?'Телефон':'Компьютер',deviceId:crypto.randomUUID(),url:'',key:'',email:'',googleId:''});if(!config.diskProvider)config.diskProvider=config.googleId?'google':'yandex';write('linkup.config',config);
 function makeDrive(settings=config){return settings.diskProvider==='google'?new Drive(settings.googleId):new YandexDrive(settings.googleId);}
 let session=read('linkup.session',null), sb=null, drive=makeDrive(), scope='local', items=[],filter='all',staged=[],syncing=false,again=false,realtime=false,lastOk=false,syncError='',generation=0,progress=new Map(),toastTimer,confirmAction,viewed,retentionBusy=false,composing=false;let verifiedDrive=false;
+let activeUpload;
+const cleanupRetries=new Map();
 if(!sessionFits(session,config))session=null;
 const legacyEnabled=()=>!!sb&&scope!=='local'&&config.legacyScope===scope;
 const size=n=>{if(n<1024)return `${n} Б`;const units=['КБ','МБ','ГБ','ТБ'];let v=n/1024,i=0;while(v>=1024&&i<3){v/=1024;i++;}return `${v>=100?Math.round(v):Number(v.toFixed(1))} ${units[i]}`};const active=()=>items.filter(x=>!x.deleted_at);const localKey=(id,s=scope)=>`${s}:${id}`;const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -61,11 +63,17 @@ async function sync(force=false){
     const alive=()=>revision===generation&&client===sb&&legacyEnabled();
     const diskAlive=()=>alive()&&disk===drive&&disk.ready&&diskVerified;
     const transferError=error=>error.phase?error.message:error.status?`Ошибка передачи (HTTP ${error.status})`:'Ошибка передачи';
+    const deferCleanup=id=>{
+        const delay=Math.min((cleanupRetries.get(id)?.delay??7500)*2,15*60_000);
+        cleanupRetries.set(id,{delay,at:Date.now()+delay});
+    };
     let fileError='';
     syncing=true;
     setStatus();
     try{
-        const pending=(await all('items')).filter(item=>item.scope===runScope);
+        const deletionFirst=item=>Number(item.state==='delete'||item.abandonedUpload===true);
+        const pending=(await all('items')).filter(item=>item.scope===runScope)
+            .sort((left,right)=>deletionFirst(right)-deletionFirst(left));
         for(const previous of pending){
             if(!alive())return;
             let item=await get('items',previous.key);
@@ -106,11 +114,17 @@ async function sync(force=false){
                     const uploadId=item.uploadId||await disk.reserveId(item.id);
                     item=await mutateItem(item.key,current=>diskAlive()&&current?.state==='new'
                         ?{...current,uploadProvider:provider,uploadId,
-                            legacyUpload:current.legacyUpload??current.uploadProvider===undefined}:undefined);
+                            legacyUpload:current.legacyUpload??(current.uploadProvider===undefined)}:undefined);
                     if(!item||!diskAlive())continue;
-                    const id=await disk.upload(stored.blob,item,percent=>{
-                        if(diskAlive()){progress.set(item.id,percent);render();}
-                    });
+                    const upload=activeUpload={key:item.key,controller:new AbortController()};
+                    let id;
+                    try{
+                        id=await disk.upload(stored.blob,item,percent=>{
+                            if(diskAlive()&&!upload.controller.signal.aborted&&progress.get(item.id)!==percent){
+                                progress.set(item.id,percent);render();
+                            }
+                        },upload.controller.signal);
+                    }finally{activeUpload=null;}
                     item=await mutateItem(item.key,current=>diskAlive()&&current&&
                         ['new','delete'].includes(current.state)?{...current,drive_id:id}:undefined);
                     if(!item)continue;
@@ -137,16 +151,23 @@ async function sync(force=false){
             if(row.user_id!==account||typeof row.id!=='string')continue;
             const key=localKey(row.id,runScope);
             await mutateItem(key,current=>alive()?mergeRemote(current,row,key,runScope):undefined);
+            if(row.storage_deleted_at)cleanupRetries.delete(row.id);
             if(!needsAttachmentCleanup(row,account,provider))continue;
             if(!diskAlive()){
                 if(alive())fileError||='Удаление файлов ждёт подключения диска';
                 continue;
             }
+            if(!force&&Date.now()<(cleanupRetries.get(row.id)?.at??0))continue;
             try{
                 const {expected,provisional}=attachmentCleanupTarget(row.drive_id);
                 const removed=await disk.removeAttachment(row.id,expected,provisional);
-                if(removed&&diskAlive())await client.cleanup(row.id);
+                if(!diskAlive())continue;
+                if(removed){
+                    await client.cleanup(row.id);
+                    cleanupRetries.delete(row.id);
+                }else deferCleanup(row.id);
             }catch(error){
+                if(diskAlive())deferCleanup(row.id);
                 if(alive())fileError=transferError(error);
             }
         }
@@ -178,11 +199,12 @@ async function sync(force=false){
 async function deleteItems(list,revision=generation){
     const stamp=new Date().toISOString();
     for(const item of list){
-        await mutateItem(item.key,current=>{
+        const deleted=await mutateItem(item.key,current=>{
             if(revision!==generation&&current?.scope!=='local')return undefined;
             const remote=legacyEnabled()&&current?.scope===scope&&current.user_id===sb.session.user.id;
             return deleteLocally(current,remote,stamp);
         });
+        if(deleted&&activeUpload?.key===item.key)activeUpload.controller.abort();
     }
     await reload();
     sync();
@@ -275,6 +297,7 @@ function setup(){
     sb?.disconnect();
     drive.disconnect();
     connectingDisk?.disconnect();
+    cleanupRetries.clear();
     generation++;
     realtime=false; lastOk=false; syncError=''; verifiedDrive=false; drive=makeDrive(); sb=null;
     scope=config.url&&session?.user?.id?`${config.url}:${session.user.id}`:'local';
@@ -384,6 +407,7 @@ async function connectDrive() {
         if(revision!==generation||!legacyEnabled())return;
         drive.disconnect();
         drive=candidate;
+        cleanupRetries.clear();
         verifiedDrive=true;
         $('diskToken').value='';
         status(config.diskProvider==='yandex'?'Яндекс Диск подключён':'Google Drive подключён');

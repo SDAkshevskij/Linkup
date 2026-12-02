@@ -183,7 +183,7 @@ export class Drive{
    return id;
   }catch(error){if(error.status===404)return null;throw error;}
  }
- async upload(file,item,update){
+ async upload(file,item,update,signal){
   return withinTransfer(this.cancellation.signal,this.transferTimeouts,async transfer=>{
    const found=await this.find(item.id,transfer.signal);
    if(found)return found;
@@ -246,7 +246,7 @@ export class Drive{
     return data.id;
    }
    throw Error('Загрузка не завершена');
-  });
+  },signal);
  }
  async reserveId(){
   const data=await this.request(driveFiles+'/generateIds?count=1&space=appDataFolder',{},responseJson);
@@ -312,7 +312,7 @@ export class YandexDrive {
    return 'yd:'+id;
   }catch(e){if(e.status===404)return null;throw e;}
  }
- async upload(file,item,update){
+ async upload(file,item,update,signal){
   return withinTransfer(this.cancellation.signal,this.transferTimeouts,async transfer=>{
    const id=await this.objectId(item.id);
    if(item.legacyUpload&&id!==item.id){
@@ -331,7 +331,7 @@ export class YandexDrive {
    else await checkOnly(await secureFetch(endpoint.href,{method:'PUT',body:file,signal:transfer.signal}));
    update(100);
    return 'yd:'+id;
-  });
+  },signal);
  }
  async download(id,sink){
   if(!id.startsWith('yd:'))throw Error('Этот файл хранится в Google Drive');

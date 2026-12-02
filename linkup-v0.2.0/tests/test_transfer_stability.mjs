@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {once} from 'node:events';
 import {Drive, YandexDrive, Supabase} from '../ui/cloud.js';
 import * as state from '../ui/transfer-state.js';
+import {receiveFile,withinTransfer} from '../ui/transfer-io.js';
 
 const id='11111111-1111-4111-8111-111111111111';
 const account='33333333-3333-4333-8333-333333333333';
@@ -162,4 +165,42 @@ test('local hide only schedules cleanup for an attachment that may already have 
     assert.equal(state.deleteLocally(draft,false,timestamp).abandonedUpload,undefined);
     assert.equal(state.deleteLocally({...draft,uploadProvider:'google'},false,timestamp).abandonedUpload,true);
     assert.equal(state.deleteLocally({...draft,state:'synced',uploadProvider:'google'},false,timestamp).abandonedUpload,undefined);
+});
+
+test('real socket streams bytes and closes an interrupted request without passing all bytes to the sink',
+    {timeout: 6000},async()=>{
+    let closedEarly;
+    const disconnected=new Promise(resolve=>{closedEarly=resolve;});
+    const server=createServer((request,response)=>{
+        response.writeHead(200,{'Content-Type':'application/octet-stream'});
+        response.flushHeaders();
+        response.write(Buffer.from([0,5]));
+        if(request.url==='/stop'){
+            response.once('close',()=>closedEarly(!response.writableEnded));
+            return;
+        }
+        setTimeout(()=>response.end(Buffer.from([89,255])),50);
+    });
+    try{
+        server.listen(0,'127.0.0.1');
+        await once(server,'listening');
+        const base='http://127.0.0.1:'+server.address().port;
+        const lifetime=new AbortController(), caller=new AbortController();
+        const limits={connect:1500,idle:1500,total:3000};
+        const read=(route,sink,signal)=>withinTransfer(lifetime.signal,limits,async transfer=>{
+            const response=await fetch(base+route,{signal:transfer.signal});
+            await receiveFile(response,transfer,sink);
+        },signal);
+        const complete=[];
+        await read('/ok',chunk=>{complete.push(...chunk);});
+        assert.deepEqual(complete,[0,5,89,255]);
+        const beforeAbort=[];
+        await assert.rejects(read('/stop',chunk=>{beforeAbort.push(...chunk);caller.abort();},caller.signal),/отменена/);
+        assert.deepEqual(beforeAbort,[0,5]);
+        assert.equal(await disconnected,true);
+        assert.equal(lifetime.signal.aborted,false);
+    }finally{
+        server.closeAllConnections();
+        server.close();
+    }
 });

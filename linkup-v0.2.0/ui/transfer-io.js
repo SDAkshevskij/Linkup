@@ -1,7 +1,7 @@
 // Browser networking reports the first observable progress or headers, not TCP/TLS timing.
 export const transferLimits = () => ({connect: 30_000, idle: 120_000, total: 45 * 60_000});
 
-export async function withinTransfer(lifetime, limits, operation) {
+export async function withinTransfer(lifetime, limits, operation, caller) {
     const controller = new AbortController();
     let rejectStop, phaseTimer;
     const stop = new Promise((_, reject) => { rejectStop = reject; });
@@ -20,17 +20,18 @@ export async function withinTransfer(lifetime, limits, operation) {
         if (controller.signal.aborted) return;
         arm(limits.idle, timeout('idle', 'Передача остановилась: нет прогресса'));
     };
-    lifetime.addEventListener('abort', disconnected, {once: true});
+    const sources = [...new Set([lifetime, caller].filter(Boolean))];
+    for (const signal of sources) signal.addEventListener('abort', disconnected, {once: true});
     arm(limits.connect, timeout('connect', 'Не удалось начать передачу вовремя'));
     const total = setTimeout(() => abort(timeout('total', 'Истекло общее время передачи')), limits.total);
     try {
-        if (lifetime.aborted) disconnected();
+        if (sources.some(signal => signal.aborted)) disconnected();
         return await Promise.race([stop,
             controller.signal.aborted ? stop : operation({signal: controller.signal, progress})]);
     } finally {
         clearTimeout(total);
         clearTimeout(phaseTimer);
-        lifetime.removeEventListener('abort', disconnected);
+        for (const signal of sources) signal.removeEventListener('abort', disconnected);
         controller.abort();
     }
 }
