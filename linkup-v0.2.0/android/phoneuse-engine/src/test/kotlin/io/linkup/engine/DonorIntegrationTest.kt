@@ -36,6 +36,28 @@ class DonorIntegrationTest {
         assertTrue(requests >= 3)
     }
 
+    @Test fun createsReviewableWorkflowThroughDonorTool() {
+        val drafts = mutableListOf<String>()
+        var rounds = 0
+        val args = buildJsonObject {
+            put("source", """[{"type":"wait","params":{"ms":"1200"}},{"type":"back"}]""")
+        }
+        val answer = DonorRun.runWithBattery(BatteryProvider { error("Unrequested battery read") },
+            "fixture", "Prepare a draft", { raw ->
+                if (rounds++ == 0) {
+                    call("draft_workflow", "fixture-draft", args.toString())
+                } else {
+                    val transcript = Json.parseToJsonElement(raw).jsonObject["input"].toString()
+                    assertTrue(transcript.contains("Draft prepared for user review"))
+                    """{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Draft ready"}]}]}"""
+                }
+            }, {}, drafts = DonorRun.Draft { drafts += it })
+        assertEquals("Draft ready", answer)
+        val draft = Json.parseToJsonElement(drafts.single()).jsonObject
+        assertEquals(2, draft["steps"]!!.jsonArray.size)
+        assertTrue(draft["schedule"]!!.jsonObject.isEmpty())
+    }
+
     private fun call(tool: String, id: String, arguments: String = "{}") = buildJsonObject {
         put("status", "completed")
         put("output", buildJsonArray {

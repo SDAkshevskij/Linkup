@@ -36,6 +36,35 @@ public class AgentUiTest {
         }
     }
 
+    @Test public void rendersWorkflowDraftAsStepsAndKeepsArgumentsAsText() throws Exception {
+        try (ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
+            waitTrue(scenario,"!document.querySelector('#agentOpen').hidden");
+            try {
+                js(scenario,"""
+                        window.linkupFixtureNative=window.LinkUpNative;
+                        window.LinkUpNative={call(action,args){
+                            if(action!=='agentState')return window.linkupFixtureNative.call(action,args);
+                            const draft=JSON.stringify({steps:[
+                                {type:'launch_app',params:{package:'io.linkup.fixture'}},
+                                {type:'find_and_click',params:{text:'<b>Пример</b>'}},
+                                {type:'wait',params:{ms:'1200'}}
+                            ],schedule:{}});
+                            return JSON.stringify({value:{phase:'completed',task:{draft}}});
+                        }};
+                        document.querySelector('#agentOpen').click();true
+                        """);
+                waitTrue(scenario,"!document.querySelector('#agentDraft').hidden"
+                        +" && document.querySelectorAll('#agentDraftSteps li').length===3");
+                js(scenario,"document.querySelector('#agentDraft').open=true;true");
+                waitTrue(scenario,"document.querySelector('#agentDraftSteps').textContent.includes('<b>Пример</b>')"
+                        +" && !document.querySelector('#agentDraftSteps b')");
+                MobileScreenshotTest.capture(scenario,"agent-workflow");
+            } finally {
+                js(scenario,"window.LinkUpNative=window.linkupFixtureNative;delete window.linkupFixtureNative;true");
+            }
+        }
+    }
+
     @Test public void checksAndroidLaunchPolicyForUnprivilegedPrivateVirtualDisplay() {
         Context context=ApplicationProvider.getApplicationContext();
         DisplayManager manager=context.getSystemService(DisplayManager.class);

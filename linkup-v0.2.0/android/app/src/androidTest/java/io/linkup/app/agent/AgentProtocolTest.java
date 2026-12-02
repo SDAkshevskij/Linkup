@@ -3,6 +3,8 @@ package io.linkup.app.agent;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.core.app.ApplicationProvider;
 import android.content.Context;
+import android.os.BatteryManager;
+import io.linkup.engine.DonorRun;
 import org.json.JSONArray;
 import org.json.JSONObject;
 import org.junit.Test;
@@ -77,6 +79,43 @@ public class AgentProtocolTest {
         } finally {
             assertTrue(file.delete());
         }
+    }
+
+    @Test public void runsDonorToolAgainstAndroidBatteryWithoutFolderGrant() {
+        Context app=ApplicationProvider.getApplicationContext();
+        BatteryManager battery=app.getSystemService(BatteryManager.class);
+        assertNotNull(battery);
+        int percent=battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        assertTrue("Android emulator must report its battery",percent>=0 && percent<=100);
+        var rounds=new java.util.concurrent.atomic.AtomicInteger();
+        String answer=DonorRun.run(app,"fixture","Read battery status", request -> {
+            try {
+                var input=new JSONObject(request);
+                var tools=input.getJSONArray("tools").getJSONObject(0).getJSONArray("tools");
+                assertTrue(tools.toString().contains("\"battery_status\""));
+                assertFalse(tools.toString().contains("\"find_files\""));
+                if (rounds.getAndIncrement()==0) {
+                    return """
+                            {"status":"completed","output":[{"type":"function_call","namespace":"linkup",
+                            "name":"battery_status","call_id":"emulator-battery","arguments":"{}"}]}
+                            """;
+                }
+                var items=input.getJSONArray("input");
+                var result=items.getJSONObject(items.length()-1);
+                assertEquals("function_call_output",result.getString("type"));
+                assertEquals("emulator-battery",result.getString("call_id"));
+                String output=result.getString("output");
+                assertTrue("Native battery result: "+output,output.contains("\"percent\":"+percent));
+                return """
+                        {"status":"completed","output":[{"type":"message","content":[
+                        {"type":"output_text","text":"Battery observed"}]}]}
+                        """;
+            } catch (org.json.JSONException invalid) {
+                throw new AssertionError(invalid);
+            }
+        }, description -> {}, null, draft -> fail("No workflow was requested"));
+        assertEquals(2,rounds.get());
+        assertEquals("Battery observed",answer);
     }
 
     private static BufferedReader reader(String data) {return new BufferedReader(new StringReader(data));}

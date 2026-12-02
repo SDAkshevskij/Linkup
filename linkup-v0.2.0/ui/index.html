@@ -59,9 +59,9 @@
       <button type="button" id="agentStop" class="danger" hidden>Остановить</button>
       <ol class="agent-steps" id="agentSteps" hidden aria-label="Действия агента"></ol>
       <pre class="agent-result" id="agentResult" hidden></pre>
-      <details id="agentDraft" hidden><summary>Черновик сценария</summary>
-        <p>Просмотрите предложенные шаги. Запуск и расписание не включены для черновика.</p>
-        <pre class="agent-result" id="agentDraftSource"></pre>
+      <details id="agentDraft" class="agent-draft" hidden><summary>Черновик сценария</summary>
+        <p>Шаги для просмотра. Черновики пока нельзя запустить.</p>
+        <ol id="agentDraftSteps"></ol>
       </details>
     </section>
     <aside class="agent-controls" aria-label="Подключение и доступ">

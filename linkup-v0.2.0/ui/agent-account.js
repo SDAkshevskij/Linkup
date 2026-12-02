@@ -1,5 +1,39 @@
 import {native} from './activity.js';
 
+const draftLabels={
+    wait:'Подождать',launch_app:'Открыть приложение',find_and_click:'Найти и нажать',
+    click_node:'Нажать элемент',swipe:'Прокрутить',long_press:'Удерживать элемент',
+    back:'Вернуться',home:'Открыть главный экран',extract_text:'Считать текст'
+};
+const draftFields={
+    ms:'Миллисекунды',package:'Приложение',uri:'Адрес',text:'Текст',match:'Совпадение',
+    nodeId:'Элемент',direction:'Направление',distance:'Расстояние',variable:'Переменная'
+};
+
+function renderDraft(section,list,source){
+    let steps=[];
+    if(source){
+        try{
+            const parsed=JSON.parse(source).steps;
+            if(Array.isArray(parsed))steps=parsed;
+        }catch{}
+    }
+    list.replaceChildren(...steps.map(step=>{
+        const row=document.createElement('li');
+        const title=document.createElement('strong');
+        title.textContent=Object.prototype.hasOwnProperty.call(draftLabels,step.type)?draftLabels[step.type]:step.type;
+        row.append(title);
+        for(const [name,value] of Object.entries(step.params||{})){
+            const detail=document.createElement('small');
+            detail.textContent=(Object.prototype.hasOwnProperty.call(draftFields,name)?draftFields[name]:name)+' — '+value;
+            row.append(detail);
+        }
+        return row;
+    }));
+    section.hidden=!steps.length;
+    if(section.hidden)section.open=false;
+}
+
 export function initAgentAccount(){
     if(!window.LinkUpNative)return;
     const element=id=>document.getElementById(id);
@@ -85,9 +119,7 @@ export function initAgentAccount(){
         const result=element('agentResult');
         result.textContent=data.task?.text||'';
         result.hidden=!result.textContent;
-        const draft=element('agentDraftSource');
-        draft.textContent=data.task?.draft||'';
-        element('agentDraft').hidden=!draft.textContent;
+        renderDraft(element('agentDraft'),element('agentDraftSteps'),data.task?.draft);
         if(!data.plan)loadedAccount='';
         if(data.plan&&phase==='idle'&&data.active!==loadedAccount&&!models.length){
             loadedAccount=data.active;
