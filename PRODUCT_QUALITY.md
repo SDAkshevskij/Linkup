@@ -85,6 +85,8 @@ If a scenario cannot be automated, record it explicitly as physical-device/manua
 
 ## 4. PR acceptance checklist
 
+**Completion gate:** a full milestone is not done until all mandatory supported capabilities are reachable and usable in the actual installed product, with appropriate permissions and real end-to-end evidence. Imported or compiled but disconnected code, a placeholder, a mock, a narrow smoke test, and green CI are not substitutes. Draft checkpoints are allowed, but continue implementation rather than handing back an unfinished milestone. Follow AGENTS.md for external blockers and session limits; never waive security or release approval.
+
 A PR is not ready merely because CI is green. Before requesting review:
 - describe the user problem, not only implementation details;
 - state the visual/interaction concept and why it is better than the obvious form-based solution;
