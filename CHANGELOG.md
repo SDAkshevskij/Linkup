@@ -1,6 +1,16 @@
 # Changelog
 
-## Unreleased — Activity reliability and cloud containment
+## v0.2.2 — release candidate
+
+- Separated media connection, inactivity and overall deadlines. Google upload retries use the stored ID and confirmed ranges. Yandex uploads report progress without passing an OAuth token to the storage endpoint.
+- Retry cloud attachment deletion from a durable Supabase tombstone, including existing synchronized files. Verify the provider object and original account before deletion and preserve the queue across restart and disconnection.
+- Stream Android Share attachments into the WebView and large Android downloads into MediaStore. Keep the existing installation identity, local data and small attachment cache. [Transfer evidence](linkup-v0.2.0/TRANSFER-VERIFICATION.md)
+
+- Hardened local Activity against wall-clock changes, repeated samples, overlapping app intervals, observed permission changes, and unanswered history reads.
+- Made Transfer submission atomic across text and attachments. Preserved local deletion during reconciliation, enforced project/session scope and applied bounded, cancelable cloud requests. Android Share preserves successive intents in order.
+- Reorganized Settings around device, cloud and disk. Android network diagnostics distinguish DNS, TLS, connection timeout, read timeout and HTTP while omitting project credentials and response bodies.
+- Added v0.2.1 published asset verification to Android and Linux upgrade tests. Added a release version confirmation and reviewed changelog notes to the protected workflow. [Stabilization audit](linkup-v0.2.0/STABILIZATION.md)
+- Verified 41 shared tests, PostgreSQL account isolation, API 35 Share and mobile behavior, Linux Qt/X11 and retention across v0.2.1 → v0.2.2 on both platforms. Checked the APK test signature and both installer digests. [Candidate CI](https://github.com/SDAkshevskij/Linkup/actions/runs/46889626280) · [Installers](https://github.com/SDAkshevskij/Linkup/actions/runs/46889626280/artifacts/15608708867)
 
 - Repaired Android foreground bootstrap and Linux X11 diagnostics. Rendered local SQLite history independently of cloud access and moved source permissions into integrated controls.
 - Paused native cloud Activity and required separate account-scoped consent for legacy Transfer. Restricted transport to HTTPS/WSS and public Supabase keys. The repository's Supabase schema blocks authenticated Activity inserts from old clients when applied and preserves existing rows. Added a credential-free Android connectivity probe.

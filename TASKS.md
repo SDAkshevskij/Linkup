@@ -19,6 +19,9 @@ OWNER OVERRIDE: highest development priority for the next feature release, ahead
 
 ## P0 — restore existing functionality and contain privacy risk
 
+- [ ] v0.2.2 owner release gate. Review the candidate CI and screenshots, replicate physical Android/Mint and disposable-account checks, then approve the protected main-only workflow. The current Android timeout cause still requires the affected phone and a test project. [Stabilization matrix](linkup-v0.2.0/STABILIZATION.md)
+- [x] Assemble and verify candidate 0.2.2/4 and exercise preservation from the actual published 0.2.1/3 artifacts. Test signing, checksums, Android verifier and Linux packaged upgrade passed. [Candidate CI](https://github.com/SDAkshevskij/Linkup/actions/runs/46176303960)
+
 - [ ] P0-A — Repair Activity on both supported platforms (actual device events, not synthetic rows). Acceptance substeps:
   - [ ] Reproduce and fix the owner's report: after permissions are granted, Activity shows no real statistics on both physical Android and Linux Mint. Do not call Activity “working” until a real application transition produces a local event and that event appears in the LinkUp timeline on each supported platform.
   - [x] Android collector reconstructs foreground state from UsageEvents without recording before opt-in. Usage Access, cursor, last event, last app, local counts and JobScheduler health are observable.
@@ -40,7 +43,16 @@ OWNER OVERRIDE: highest development priority for the next feature release, ahead
   - [x] Protected release environment exists and v0.2.1 is published. Preserve signing continuity when future publication is authorized. [Published release](https://github.com/SDAkshevskij/Linkup/releases/tag/v0.2.1)
   - [ ] No production release without applicable safety gates, signing and owner approval.
 
+## P1 — v0.2.2 audit follow-ups
+
+- [ ] Evaluate event-based X11 sampling for focus changes shorter than the 5-second polling interval, measure peak Share and large download memory on physical devices, and validate Android revocation/regrant while LinkUp is killed. No fixture currently reproduces OEM background power limits, split screen or that offline permission sequence.
+- [ ] Exercise the full download and Android system installer handoff on an owner-signed candidate, including returning from install-source permission and rotating mid-update. CI uses the built-in certificate verifier plus Android package installation. Verify throttled Google resumable uploads, the Yandex signed upload endpoint and scoped remote deletion with disposable credentials on Android and Mint. See the [provider checklist](linkup-v0.2.0/TRANSFER-VERIFICATION.md) and [automated candidate evidence](https://github.com/SDAkshevskij/Linkup/actions/runs/46889626280).
+
+- [ ] Investigate provider operations that remain provisional indefinitely after an interrupted upload, including older uploads without a saved provider object ID. Avoid treating a 404 for an unpublished attachment as a permanent deletion confirmation. Review an explicit owner-guided diagnostics/cleanup path for ambiguous legacy records.
+
 ## P1 — Secure end-to-end data channel (mandatory cloud-sync gate)
+
+Start with the [S1–S5 implementation and verification plan](SECURITY_ROADMAP.md) and the canonical framing draft in [PR #6](https://github.com/SDAkshevskij/Linkup/pull/6).
 
 Owner scope clarification: protect all transmitted user data against network observers and cloud intermediaries. Local application history may remain plaintext under normal OS access controls; no application-level encryption of SQLite/IndexedDB, local files, indexes or caches is required. No legacy data migration, re-encryption or migration UI is required (there is no history to migrate). Keep cryptographic keys and authentication tokens in protected OS storage. Do not silently delete existing data or weaken unrelated safeguards.
 

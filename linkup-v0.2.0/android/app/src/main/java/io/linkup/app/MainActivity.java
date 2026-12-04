@@ -112,8 +112,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        Context app = getApplicationContext();
-        CollectJob.EXEC.execute(() -> CollectJob.run(app));
+        CollectJob.requestForeground(this);
         web.evaluateJavascript("window.linkupActivityResume?.()", null);
     }
 
@@ -128,19 +127,55 @@ public class MainActivity extends Activity {
         if (intent == null) return;
         String action = intent.getAction();
         if (!Intent.ACTION_SEND.equals(action) && !Intent.ACTION_SEND_MULTIPLE.equals(action)) return;
-        synchronized (session) {
-            CharSequence text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
-            if (text != null) session.shareText = text.toString();
-            if (Intent.ACTION_SEND.equals(action)) {
-                Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
-                if (uri != null && "content".equals(uri.getScheme())) session.shares.add(uri);
-            } else {
-                ArrayList<Uri> files = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
-                if (files != null) for (Uri uri : files) {
-                    if ("content".equals(uri.getScheme())) session.shares.add(uri);
-                }
+        CharSequence extra = intent.getCharSequenceExtra(Intent.EXTRA_TEXT);
+        ArrayList<SharedFile> files = new ArrayList<>();
+        if (Intent.ACTION_SEND.equals(action)) {
+            Uri uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+            if (uri != null && "content".equals(uri.getScheme())) files.add(new SharedFile(uri, UUID.randomUUID().toString()));
+        } else {
+            ArrayList<Uri> incoming = intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM);
+            if (incoming != null) for (Uri uri : incoming) {
+                if (uri != null && "content".equals(uri.getScheme())) files.add(new SharedFile(uri, UUID.randomUUID().toString()));
             }
         }
+        String text = extra == null ? "" : extra.toString();
+        if (text.isEmpty() && files.isEmpty()) return;
+        synchronized (session) {
+            session.shares.add(new ShareBatch(++session.shareSequence,text,Collections.unmodifiableList(files)));
+        }
+    }
+
+    private record SharedFile(Uri uri, String token) {}
+    private record ShareBatch(long id,String text,List<SharedFile> files) {}
+
+    private ShareBatch currentShare() {
+        synchronized (session) { return session.shares.peek(); }
+    }
+
+    private JSONObject shareList() throws JSONException {
+        ShareBatch batch=currentShare();
+        if(batch==null)return new JSONObject();
+        JSONArray files=new JSONArray();
+        for(int index=0;index<batch.files().size();index++){
+            SharedFile file = batch.files().get(index);
+            Uri uri=file.uri();
+            String name="file";
+            long size=-1;
+            try(Cursor cursor=getContentResolver().query(uri,
+                    new String[]{OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE},null,null,null)){
+                if(cursor!=null&&cursor.moveToFirst()){
+                    int n=cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME), z=cursor.getColumnIndex(OpenableColumns.SIZE);
+                    if(n>=0)name=cursor.getString(n);
+                    if(z>=0&&!cursor.isNull(z))size=cursor.getLong(z);
+                }
+            }catch(RuntimeException unavailable){
+                // Metadata can disappear when the source app revokes its URI grant.
+            }
+            String mime=null;
+            try{mime=getContentResolver().getType(uri);}catch(RuntimeException unavailable){}
+            files.put(new JSONObject().put("url","/share/"+file.token()).put("name",name).put("size",size).put("mime",mime));
+        }
+        return new JSONObject().put("id",batch.id()).put("text",batch.text()).put("files",files);
     }
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
@@ -171,6 +206,10 @@ public class MainActivity extends Activity {
         if (!isChangingConfigurations()) {
             if (session.chooser != null) session.chooser.onReceiveValue(null);
             web.destroy();
+            for(Uri partial:session.downloads.values()){
+                try{getContentResolver().delete(partial,null,null);}catch(RuntimeException ignored){}
+            }
+            session.downloads.clear();
             session.collector.close();
         }
         super.onDestroy();
@@ -188,9 +227,9 @@ public class MainActivity extends Activity {
         final Bridge bridge = new Bridge();
         final CloudProbe cloudProbe = new CloudProbe();
         final Collector collector;
-        final Map<String, Uri> downloads = new HashMap<>();
-        final ArrayList<Uri> shares = new ArrayList<>();
-        String shareText = "";
+        final Map<String, Uri> downloads = new java.util.concurrent.ConcurrentHashMap<>();
+        final ArrayDeque<ShareBatch> shares = new ArrayDeque<>();
+        long shareSequence;
         ValueCallback<Uri[]> chooser;
 
         WebSession(Activity activity) {
@@ -221,15 +260,52 @@ public class MainActivity extends Activity {
             settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
             settings.setSupportMultipleWindows(false);
             web.addJavascriptInterface(bridge, "LinkUpNative");
-            web.setWebViewClient(new LocalAssets(app));
+            web.setWebViewClient(new LocalAssets(app, this));
         }
     }
 
     private static final class LocalAssets extends WebViewClient {
         private final Context app;
+        private final WebSession session;
 
-        LocalAssets(Context app) {
+        LocalAssets(Context app, WebSession session) {
             this.app = app;
+            this.session = session;
+        }
+
+        private WebResourceResponse sharedContent(WebResourceRequest request, Uri url) {
+            if (!request.isForMainFrame() && "GET".equals(request.getMethod())
+                    && url.getEncodedQuery() == null && url.getFragment() == null) {
+                String token = url.getEncodedPath().substring("/share/".length());
+                SharedFile file = null;
+                synchronized (session) {
+                    ShareBatch batch = session.shares.peek();
+                    if (batch != null) {
+                        for (SharedFile candidate : batch.files()) {
+                            if (candidate.token().equals(token)) {
+                                file = candidate;
+                                break;
+                            }
+                        }
+                    }
+                }
+                if (file != null) {
+                    try {
+                        InputStream input = app.getContentResolver().openInputStream(file.uri());
+                        if (input != null) {
+                            Map<String, String> headers = new HashMap<>();
+                            headers.put("Cache-Control", "no-store");
+                            headers.put("X-Content-Type-Options", "nosniff");
+                            headers.put("Cross-Origin-Resource-Policy", "same-origin");
+                            return new WebResourceResponse("application/octet-stream", null, 200, "OK", headers, input);
+                        }
+                    } catch (IOException | RuntimeException unavailable) {
+                        // The grant may already have expired.
+                    }
+                }
+            }
+            return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found",
+                    Collections.singletonMap("Cache-Control", "no-store"), new ByteArrayInputStream(new byte[0]));
         }
 
         @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
@@ -241,6 +317,8 @@ public class MainActivity extends Activity {
             Uri uri = request.getUrl();
             if (!HOST.equals(uri.getHost())) return null;
             String path = uri.getPath();
+            if ("https".equals(uri.getScheme()) && uri.getPort() == -1 && path != null && path.startsWith("/share/"))
+                return sharedContent(request, uri);
             if (path == null || !path.startsWith("/ui/") || path.contains("..")) {
                 return new WebResourceResponse("text/plain", "UTF-8", new ByteArrayInputStream(new byte[0]));
             }
@@ -271,5 +349,22 @@ public class MainActivity extends Activity {
         }
     }
 
- private String callFromWeb(String action,String raw){try{JSONObject a=new JSONObject(raw);Object v=JSONObject.NULL;switch(action){case "probeSupabase":session.cloudProbe.start(a.getString("url"));break;case "probeSupabaseResult":v=session.cloudProbe.result();break;case "checkUpdate":runOnUiThread(updater::check);break;case "activityDiagnostics":v=session.collector.diagnostics();break;case "status":v=session.collector.status();break;case "activity":try{session.collector.collect();}catch(Exception failure){session.collector.p.edit().putString("collect_error","Не удалось считать данные Android").apply();}v=new JSONObject().put("rows",session.collector.rows(a.getLong("from"),a.getLong("to"))).put("status",session.collector.status());break;case "configure":session.collector.configure(a);CollectJob.schedule(MainActivity.this);CollectJob.EXEC.execute(()->CollectJob.run(MainActivity.this));break;case "eraseActivity":session.collector.erase();break;case "disableCloud":session.collector.disableCloud();break;case "permission":runOnUiThread(()->startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)));break;case "locationPermission":runOnUiThread(()->{if(!session.collector.locationAllowed())requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},20);else if(checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)!=PackageManager.PERMISSION_GRANTED){startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}});break;case "openUrl":Uri u=Uri.parse(a.getString("url"));if(!"https".equals(u.getScheme())||!"www.openstreetmap.org".equals(u.getHost()))throw new Exception("URL не разрешён");runOnUiThread(()->startActivity(new Intent(Intent.ACTION_VIEW,u)));break;case "copy":runOnUiThread(()->getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("LinkUp",a.optString("text"))));break;case "paste":{android.content.ClipboardManager cm=getSystemService(android.content.ClipboardManager.class);ClipData clip=cm.getPrimaryClip();v=clip==null?"":clip.getItemAt(0).coerceToText(MainActivity.this).toString();break;}case "downloadBegin":{String name=a.getString("name").replaceAll("[/\\\\\\x00]","_");ContentValues cv=new ContentValues();cv.put(MediaStore.Downloads.DISPLAY_NAME,name);cv.put(MediaStore.Downloads.MIME_TYPE,a.optString("mime","application/octet-stream"));cv.put(MediaStore.Downloads.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/LinkUp");cv.put(MediaStore.Downloads.IS_PENDING,1);Uri uri=getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,cv);if(uri==null)throw new Exception("Не удалось создать файл");String id=UUID.randomUUID().toString();session.downloads.put(id,uri);v=id;break;}case "downloadChunk":{Uri uri=session.downloads.get(a.getString("id"));if(uri==null)throw new Exception("Файл не открыт");try(OutputStream out=getContentResolver().openOutputStream(uri,"wa")){out.write(android.util.Base64.decode(a.getString("data"),android.util.Base64.DEFAULT));}break;}case "downloadEnd":case "downloadAbort":{Uri uri=session.downloads.remove(a.getString("id"));if(uri!=null){if(action.equals("downloadAbort"))getContentResolver().delete(uri,null,null);else{ContentValues cv=new ContentValues();cv.put(MediaStore.Downloads.IS_PENDING,0);getContentResolver().update(uri,cv,null,null);}}break;}case "shareList":{JSONArray list=new JSONArray();synchronized(MainActivity.this){for(int i=0;i<session.shares.size();i++){Uri uri=session.shares.get(i);String name="file";long size=-1;try(Cursor q=getContentResolver().query(uri,null,null,null,null)){if(q!=null&&q.moveToFirst()){int n=q.getColumnIndex(OpenableColumns.DISPLAY_NAME),z=q.getColumnIndex(OpenableColumns.SIZE);if(n>=0)name=q.getString(n);if(z>=0)size=q.getLong(z);}}list.put(new JSONObject().put("index",i).put("name",name).put("size",size).put("mime",getContentResolver().getType(uri)));}v=new JSONObject().put("text",session.shareText).put("files",list);}break;}case "shareRead":{int index=a.getInt("index");Uri uri; synchronized(MainActivity.this){uri=session.shares.get(index);}long off=a.getLong("offset");try(InputStream in=getContentResolver().openInputStream(uri)){long skipped=0;while(skipped<off){long n=in.skip(off-skipped);if(n<=0){if(in.read()==-1)break;n=1;}skipped+=n;}byte[] buf=new byte[192*1024];int n=0,x;while(n<buf.length&&(x=in.read(buf,n,buf.length-n))>0)n+=x;v=android.util.Base64.encodeToString(buf,0,n,android.util.Base64.NO_WRAP);}break;}case "shareClear":synchronized(MainActivity.this){session.shareText="";session.shares.clear();}break;default:throw new Exception("Неизвестная операция");}return new JSONObject().put("value",v).toString();}catch(Exception e){try{return new JSONObject().put("error",String.valueOf(e.getMessage())).toString();}catch(Exception ignored){return "{\"error\":\"Unknown\"}";}}}
+    private void finishDownload(String id, boolean publish) throws IOException {
+        Uri uri = session.downloads.get(id);
+        if (uri == null) {
+            if (publish) throw new IOException("Файл не открыт");
+            return;
+        }
+        if (publish) {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.Downloads.IS_PENDING, 0);
+            if (getContentResolver().update(uri, values, null, null) != 1)
+                throw new IOException("Не удалось сохранить файл");
+        } else {
+            getContentResolver().delete(uri, null, null);
+        }
+        session.downloads.remove(id, uri);
+    }
+
+ private String callFromWeb(String action,String raw){try{JSONObject a=new JSONObject(raw);Object v=JSONObject.NULL;switch(action){case "probeSupabase":v=session.cloudProbe.start(a.getString("url"));break;case "probeSupabaseResult":v=session.cloudProbe.result();break;case "checkUpdate":runOnUiThread(updater::check);break;case "activityDiagnostics":v=session.collector.diagnostics();break;case "status":v=session.collector.status();break;case "activity":try{session.collector.collect();}catch(Exception failure){session.collector.p.edit().putString("collect_error","Не удалось считать данные Android").apply();}v=new JSONObject().put("rows",session.collector.rows(a.getLong("from"),a.getLong("to"))).put("status",session.collector.status());break;case "configure":session.collector.configure(a);CollectJob.schedule(MainActivity.this);CollectJob.requestForeground(MainActivity.this);break;case "eraseActivity":session.collector.erase();break;case "disableCloud":session.collector.disableCloud();break;case "permission":runOnUiThread(()->startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)));break;case "locationPermission":runOnUiThread(()->{if(!session.collector.locationAllowed())requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},20);else if(checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)!=PackageManager.PERMISSION_GRANTED){startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}});break;case "openUrl":Uri u=Uri.parse(a.getString("url"));if(!"https".equals(u.getScheme())||!"www.openstreetmap.org".equals(u.getHost()))throw new Exception("URL не разрешён");runOnUiThread(()->startActivity(new Intent(Intent.ACTION_VIEW,u)));break;case "copy":runOnUiThread(()->getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("LinkUp",a.optString("text"))));break;case "paste":{android.content.ClipboardManager cm=getSystemService(android.content.ClipboardManager.class);ClipData clip=cm.getPrimaryClip();v=clip==null?"":clip.getItemAt(0).coerceToText(MainActivity.this).toString();break;}case "downloadBegin":{String name=a.getString("name").replaceAll("[/\\\\\\x00]","_");ContentValues cv=new ContentValues();cv.put(MediaStore.Downloads.DISPLAY_NAME,name);cv.put(MediaStore.Downloads.MIME_TYPE,a.optString("mime","application/octet-stream"));cv.put(MediaStore.Downloads.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/LinkUp");cv.put(MediaStore.Downloads.IS_PENDING,1);Uri uri=getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,cv);if(uri==null)throw new Exception("Не удалось создать файл");String id=UUID.randomUUID().toString();session.downloads.put(id,uri);v=id;break;}case "downloadChunk":{Uri uri=session.downloads.get(a.getString("id"));if(uri==null)throw new Exception("Файл не открыт");try(OutputStream out=getContentResolver().openOutputStream(uri,"wa")){out.write(android.util.Base64.decode(a.getString("data"),android.util.Base64.DEFAULT));}break;}case "downloadEnd":case "downloadAbort":finishDownload(a.getString("id"),action.equals("downloadEnd"));break;case "shareList":v=shareList();break;case "shareClear":synchronized(session){ShareBatch batch=session.shares.peek();if(batch!=null&&batch.id()==a.getLong("id"))session.shares.remove();}break;default:throw new Exception("Неизвестная операция");}return new JSONObject().put("value",v).toString();}catch(Exception e){try{return new JSONObject().put("error",String.valueOf(e.getMessage())).toString();}catch(Exception ignored){return "{\"error\":\"Unknown\"}";}}}
 }
