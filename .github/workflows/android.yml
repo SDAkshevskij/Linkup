@@ -52,7 +52,7 @@ jobs:
         run: |
           oauth_src=android/app/src/main/java/io/linkup/app/agent
           mkdir -p "$RUNNER_TEMP/agent-oauth"
-          javac --release 17 -d "$RUNNER_TEMP/agent-oauth" \
+          javac --release 21 -d "$RUNNER_TEMP/agent-oauth" \
             "$oauth_src/ChatGptOAuth.java" "$oauth_src/ChatGptLoopback.java" tests/AgentOAuthTest.java
           java -cp "$RUNNER_TEMP/agent-oauth" io.linkup.app.agent.AgentOAuthTest
       - name: Native Agent record framing
@@ -60,7 +60,7 @@ jobs:
         run: |
           wire_src=android/app/src/main/java/io/linkup/app/security/SecureWire.java
           mkdir -p "$RUNNER_TEMP/secure-wire"
-          javac --release 17 -d "$RUNNER_TEMP/secure-wire" "$wire_src" tests/SecureWireTest.java
+          javac --release 21 -d "$RUNNER_TEMP/secure-wire" "$wire_src" tests/SecureWireTest.java
           java -cp "$RUNNER_TEMP/secure-wire" SecureWireTest tests/secure_wire_v1.properties
       - name: Set up Android SDK 35
         uses: android-actions/setup-android@v3
@@ -89,6 +89,20 @@ jobs:
             bash ../tools/test-android-upgrade.sh || upgrade=$?;
             adb logcat -d > ../android-logcat.txt || true;
             test "$mobile" -eq 0 && test "$upgrade" -eq 0'
+      - name: Native smoke checks on the minimum Android version
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: >-
+            bash -o pipefail -c 'cd linkup-v0.2.0/android &&
+            adb install app/build/outputs/apk/debug/app-debug.apk &&
+            adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk &&
+            adb shell am instrument -w -e class io.linkup.app.agent.AgentProtocolTest,io.linkup.app.security.SecureRecordsTest
+            io.linkup.app.test/androidx.test.runner.AndroidJUnitRunner | tee ../android-api29.txt &&
+            tr -d "\r" < ../android-api29.txt | grep -Eq "^OK \([0-9]+ tests\)$"'
       - name: Test reports and logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -101,6 +115,7 @@ jobs:
             linkup-v0.2.0/android/app/build/outputs/androidTest-results/
             linkup-v0.2.0/android/app/build/mobile-diagnostics/
             linkup-v0.2.0/android-logcat.txt
+            linkup-v0.2.0/android-api29.txt
           if-no-files-found: warn
       - name: Tested debug APK
         if: success()

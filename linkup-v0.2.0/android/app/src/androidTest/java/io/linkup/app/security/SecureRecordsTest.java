@@ -5,7 +5,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import com.goterl.lazysodium.SodiumAndroid;
 import java.io.File;
-import java.util.Map;
+import java.util.Collections;
 import java.util.Properties;
 import java.util.UUID;
 import org.junit.Test;
@@ -25,16 +25,17 @@ public class SecureRecordsTest {
         var header=SecureWire.splitUntrusted(wire).header();
         byte[] key=bytes(vector,"master");
         byte[] publicKey=bytes(vector,"signing_public");
-        var trust=new SecureRecords.ReceiveEpoch(header.account(),header.epoch(),key,Map.of(header.sender(),publicKey));
+        var peers=Collections.singletonMap(header.sender(),publicKey);
+        var trust=new SecureRecords.ReceiveEpoch(header.account(),header.epoch(),key,peers);
         SecureRecords records=new SecureRecords();
         assertArrayEquals(bytes(vector,"plaintext"),records.open(wire,trust).plaintext());
         byte[] bad=wire.clone();
         bad[bad.length-1]^=1;
         assertThrows(IllegalArgumentException.class,()->records.open(bad,trust));
         assertThrows(IllegalArgumentException.class,()->records.open(wire,
-                new SecureRecords.ReceiveEpoch(header.account(),header.epoch(),key,Map.of())));
+                new SecureRecords.ReceiveEpoch(header.account(),header.epoch(),key,Collections.emptyMap())));
         assertThrows(IllegalArgumentException.class,()->records.open(wire,
-                new SecureRecords.ReceiveEpoch(header.account(),header.epoch(),new byte[32],Map.of(header.sender(),publicKey))));
+                new SecureRecords.ReceiveEpoch(header.account(),header.epoch(),new byte[32],peers)));
 
         byte[] signingKey=new byte[64];
         assertEquals(0,new SodiumAndroid().crypto_sign_seed_keypair(new byte[32],signingKey,bytes(vector,"signing_seed")));

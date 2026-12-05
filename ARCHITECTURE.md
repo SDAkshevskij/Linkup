@@ -1,7 +1,7 @@
 # Architecture
 
 ## Current layout
-- `linkup-v0.2.0/android/`: Java Android app (minSdk 29, compile/target 35; AGP 8.7.3, JDK 21 for builds, Java 17 source and target for LinkUp). MainActivity hosts a bundled WebView and a constrained native bridge. Collector/CollectJob use UsageEvents, optional location and scheduled jobs.
+- `linkup-v0.2.0/android/`: Java/Kotlin Android app (minSdk 29, compile/target 35; AGP 8.7.3, JDK 21 and JVM target 21 in every Android module). MainActivity hosts a bundled WebView and a constrained native bridge. Collector/CollectJob use UsageEvents, optional location and scheduled jobs.
 - `linkup-v0.2.0/linux/`: Python PyQt5 Qt WebEngine shell and X11 active-window/idle agent; D-Bus unlock where available. Wayland not implemented.
 - `linkup-v0.2.0/ui/`: shared HTML/CSS/JS, IndexedDB transfer storage, cloud transports, daily activity UI.
 - `linkup-v0.2.0/schema.sql`: Supabase schema and RLS.
