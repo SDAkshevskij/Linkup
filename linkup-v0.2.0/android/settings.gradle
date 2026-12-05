@@ -7,6 +7,7 @@ pluginManagement {
             content {
                 includeGroupByRegex 'org[.]jetbrains[.]kotlin(?:x|[.].*)?'
                 includeGroup 'org.jetbrains.intellij.deps'
+                includeGroup 'com.google.devtools.ksp'
             }
         }
         mavenCentral()
@@ -20,7 +21,10 @@ dependencyResolutionManagement {
         maven {
             name = 'GoogleMavenCentralKotlin'
             url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
-            content { includeGroupByRegex 'org[.]jetbrains[.]kotlin(?:x|[.].*)?' }
+            content {
+                includeGroupByRegex 'org[.]jetbrains[.]kotlin(?:x|[.].*)?'
+                includeGroup 'com.google.devtools.ksp'
+            }
         }
         mavenCentral()
     }

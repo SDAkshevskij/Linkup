@@ -305,6 +305,9 @@ public class MainActivity extends Activity {
              }
              return accounts.memory(args.getString("account"),action,id,args.optString("text"));
          }
+         case "agentWorkflows": case "agentWorkflowSave": case "agentWorkflowApprove":
+         case "agentWorkflowDelete": case "agentWorkflowSchedule": case "agentWorkflowRun":
+             return accounts.workflows(action,args,session.collector::agentSummary);
          case "agentConnect": accounts.connect(this,args.optString("account")); break;
          case "agentSwitch": accounts.select(args.getString("account")); break;
          case "agentModels": accounts.models(); break;

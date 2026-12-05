@@ -6,6 +6,7 @@ import android.app.UiAutomation;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.PixelFormat;
@@ -230,14 +231,20 @@ public class AgentUiTest {
                 assertNotEquals(Display.DEFAULT_DISPLAY,id);
                 Intent own=new Intent(context,MainActivity.class);
                 Intent other=new Intent(Settings.ACTION_SETTINGS);
+                Context fixture=InstrumentationRegistry.getInstrumentation().getContext();
+                Intent embeddable=new Intent(fixture,EmbeddableFixtureActivity.class);
                 assertTrue(activities.isActivityStartAllowedOnDisplay(context, Display.DEFAULT_DISPLAY, own));
                 assertTrue(activities.isActivityStartAllowedOnDisplay(context, Display.DEFAULT_DISPLAY, other));
+                assertTrue(activities.isActivityStartAllowedOnDisplay(context,Display.DEFAULT_DISPLAY,embeddable));
                 // AOSP checks whether the activity allows embedding on an untrusted display
                 // before it considers ownership of a private display.
                 assertFalse("LinkUp's normal activity does not allow embedding",
                         activities.isActivityStartAllowedOnDisplay(context, id, own));
                 assertFalse("Settings must stay off the untrusted display",
                         activities.isActivityStartAllowedOnDisplay(context, id, other));
+                assertEquals(PackageManager.PERMISSION_DENIED,context.checkSelfPermission("android.permission.ACTIVITY_EMBEDDING"));
+                assertFalse("Even an embeddable fixture needs an authorized caller on a new untrusted display",
+                        activities.isActivityStartAllowedOnDisplay(context,id,embeddable));
             } finally { display.release(); }
         }
     }

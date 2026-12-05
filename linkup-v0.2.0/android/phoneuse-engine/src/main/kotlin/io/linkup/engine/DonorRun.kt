@@ -3,6 +3,7 @@ package io.linkup.engine
 import android.content.Context
 import com.phoneuse.agent.*
 import com.phoneuse.memory.MemoryStore
+import com.phoneuse.model.InputItem
 import com.phoneuse.model.ToolSpec
 import com.phoneuse.phone.AndroidCalendarSource
 import com.phoneuse.phone.CalendarTool
@@ -10,6 +11,7 @@ import com.phoneuse.risk.RiskCategory
 import com.phoneuse.screen.ScreenSnapshot
 import com.phoneuse.screen.UiNode
 import io.linkup.workflows.OpenRingDraft
+import io.linkup.workflows.WorkflowTools
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -25,6 +27,22 @@ object DonorRun {
     fun interface Draft { fun prepared(workflow: String) }
     fun interface DayActivity { fun summarize(day: String): String }
     fun interface TaskGrant { fun current(): Boolean }
+
+    @JvmStatic
+    fun runLocal(context: Context, source: String, grant: TaskGrant, progress: Progress, activity: DayActivity): String = runBlocking {
+        val executor = ToolExecutor(
+            device = NoForegroundLease, gate = ClosedGate, trustUserAuthorized = false,
+            confirmSend = true, screenshots = false, publishedToolsOnly = true,
+            registry = { deviceTools(BatteryProvider.of(context)) + ScopedActivity(activity, grant::current) },
+        )
+        var call = 0
+        WorkflowTools.execute(source, { name, args ->
+            if (name == "battery_status") require(args.isEmpty()) { "Проверка заряда не принимает параметры." }
+            val observation = executor.execute(InputItem.FunctionCall("workflow-${++call}", name, args.toString()), null)
+            if (observation.output.startsWith("ERROR:")) error("Устройство не вернуло результат инструмента.")
+            Json.parseToJsonElement(observation.output)
+        }, { grant.current() }, progress::acting).toString()
+    }
 
     @JvmStatic
     @JvmOverloads
@@ -128,10 +146,12 @@ object DonorRun {
                     }
                 }
             }
-            base + DeviceInfoModule(battery) + DeviceClock + DraftModule(drafts) +
+            base + deviceTools(battery) + DraftModule(drafts) +
                 listOfNotNull(search?.let(::ScopedNameSearch), activity?.let { ScopedActivity(it, mayReadPrivateData) })
         },
     )
+
+    private fun deviceTools(battery: BatteryProvider): List<ToolModule> = listOf(DeviceInfoModule(battery), DeviceClock)
 
     private object DeviceClock : ToolModule {
         override val specs = listOf(ToolSpec("device_time", "Read the current local time and time zone of this device.", schema()))
@@ -141,6 +161,7 @@ object DonorRun {
             val now = ZonedDateTime.now().truncatedTo(ChronoUnit.MINUTES)
             return ToolResult(buildJsonObject {
                 put("local_time", now.toOffsetDateTime().toString())
+                put("day", now.toLocalDate().toString())
                 put("zone", now.zone.id)
             }.toString(), null, null, null)
         }
@@ -212,9 +233,13 @@ object DonorRun {
         override val specs = listOf(
             ToolSpec(
                 "draft_workflow",
-                "Prepare an OpenRing workflow for the user to review. source holds a JSON array with type and params. "
-                    + "Action types: wait, launch_app, find_and_click, click_node, swipe, long_press, back, home, extract_text. "
-                    + "Parameter values must be strings. Creating a draft does not execute or schedule it.",
+                "Prepare a reusable OpenRing workflow for review. source is a JSON array with type and string-valued params. "
+                    + "Offline tools: tool(name battery_status, device_time or activity_day_summary, optional save variable), wait(ms), "
+                    + "For activity_day_summary set args to a JSON object with day (YYYY-MM-DD), encoded as a string. "
+                    + "set(variable,value JSON scalar), pick(from,field,variable), if(variable,equals JSON scalar), "
+                    + "repeat(count), end, assert(variable,equals), output(variable). device_time returns day; "
+                    + "tool bind may map argument names to variables using a JSON object string. "
+                    + "Use end for each if/repeat block. App-control steps can be shown as drafts. Drafts never execute or schedule anything.",
                 buildJsonObject {
                     put("type", "object")
                     put("properties", buildJsonObject {

@@ -154,6 +154,15 @@
 .agent-draft li+li{border-top:1px solid #303932}
 .agent-draft li::marker{color:#c5f677}
 .agent-draft small{display:block;color:#b9cbb9;margin-top:3px}
+.workflow-library{border-left:3px solid #87ac67}
+.workflow-library ul{padding:0;margin:0;list-style:none}
+.workflow-library ul button{width:100%;min-height:44px;text-align:left;background:#1a231a;border-radius:8px;overflow-wrap:anywhere}
+.workflow-library h3{margin:12px 0 4px;overflow-wrap:anywhere}
+.workflow-library form label{display:block;margin-top:12px}
+.workflow-library input,.workflow-library textarea{display:block;width:100%;margin:6px 0 10px;padding:10px;background:#141a15;color:var(--fg);border:1px solid #3c4b38;border-radius:10px;font:inherit;resize:none}
+.workflow-timing{margin-top:12px;padding-top:12px;border-top:1px solid #3c4b38}
+.workflow-timing select{max-width:100%;margin-left:8px}
+.workflow-timing p:empty{display:none}
 @media (max-width:650px){.agent-layout{grid-template-columns:1fr}.agent-work{padding:16px}.agent-controls{border-left:0;border-top:1px solid #303932;padding:12px 16px}.agent-heading{padding:12px 16px}}
 @media (pointer:coarse){.agent-room{scrollbar-width:none}.agent-room::-webkit-scrollbar{display:none}.agent-work textarea{resize:none}}
 @media (max-height:460px) and (orientation:landscape){.agent-heading{padding:10px 24px}.agent-heading h2{font-size:36px}.agent-work,.agent-controls{padding:12px 20px}}

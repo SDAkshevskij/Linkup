@@ -8,8 +8,11 @@ import android.net.Uri;
 import android.os.CancellationSignal;
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.json.JSONTokener;
 import io.linkup.engine.DonorRun;
 import io.linkup.engine.ProfileMemory;
+import io.linkup.workflows.WorkflowLibrary;
+import io.linkup.app.WorkflowScheduler;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -227,6 +230,98 @@ public final class AgentAccounts implements AutoCloseable {
             throw new Failure("Уберите пароль, код или номер документа из записи.");
         } catch (android.database.SQLException storage) {
             throw new Failure("Не удалось открыть память на устройстве.");
+        }
+    }
+
+    public synchronized JSONObject workflows(String action,JSONObject args,DonorRun.DayActivity activity) throws Exception {
+        String scope=workflowScope(args.optString("account"));
+        String id=args.optString("id");
+        String version=args.optString("version");
+        try (WorkflowLibrary workflows=new WorkflowLibrary(context,scope)) {
+            switch (action) {
+                case "agentWorkflows": {
+                    JSONArray entries=workflows.list();
+                    for (int i=0;i<entries.length();i++) ensureScheduled(scope,entries.getJSONObject(i));
+                    return new JSONObject().put("entries",entries);
+                }
+                case "agentWorkflowSave": {
+                    JSONObject saved=workflows.save(id,version,args.getString("name"),args.getString("source"));
+                    if (!id.isEmpty()) WorkflowScheduler.cancel(context,id,version);
+                    return saved;
+                }
+                case "agentWorkflowApprove": return workflows.approve(id,version,args.getString("digest"));
+                case "agentWorkflowDelete":
+                    workflows.delete(id,version);
+                    WorkflowScheduler.cancel(context,id,version);
+                    return new JSONObject();
+                case "agentWorkflowSchedule": {
+                    JSONObject scheduled=workflows.schedule(id,version,args.getInt("minutes"));
+                    WorkflowScheduler.cancel(context,id,version);
+                    ensureScheduled(scope,scheduled);
+                    return scheduled;
+                }
+                case "agentWorkflowRun":
+                    runWorkflow(scope,id,version,workflows.approvedSource(id,version),activity);
+                    return state();
+                default: throw new IllegalArgumentException("Неизвестная операция сценария.");
+            }
+        }
+    }
+
+    private void ensureScheduled(String scope,JSONObject workflow) throws Exception {
+        int interval=workflow.getInt("interval");
+        if (!workflow.getBoolean("approved") || interval==0) return;
+        WorkflowScheduler.ensure(context,scope,workflow.getString("id"),workflow.getString("version"),interval)
+                .getResult().get(6,TimeUnit.SECONDS);
+    }
+
+    public static boolean isCurrentWorkflowScope(Context app,String scope) {
+        try {
+            String active=new AgentVault(app).read().optString("active");
+            return scope.equals(active.isEmpty() ? "device-local" : active);
+        } catch (Exception unavailable) {
+            return false;
+        }
+    }
+
+    private String workflowScope(String expectedProfile) throws Exception {
+        String profile=new JSONObject(result).optString("active");
+        if (closed || running != null || !expectedProfile.equals(profile)) {
+            throw new Failure("Откройте сценарии заново после завершения текущего действия.");
+        }
+        return profile.isEmpty() ? "device-local" : profile;
+    }
+
+    private void runWorkflow(String scope,String id,String version,String source,DonorRun.DayActivity activity) {
+        taskReport="{}";
+        submit("running_workflow",op -> {
+            JSONArray trace=new JSONArray();
+            String result;
+            try {
+                result=DonorRun.runLocal(context,source,() -> isCurrent(op),step -> {
+                    try {
+                        trace.put(new JSONObject().put("workflowStep",step));
+                        report(op,new JSONObject().put("actions",trace));
+                    } catch (Exception cancelled) {
+                        throw new java.util.concurrent.CancellationException("Workflow stopped");
+                    }
+                },activity);
+            } catch (IllegalStateException | IllegalArgumentException failed) {
+                recordWorkflow(op,scope,id,version,null);
+                throw new Failure("Сценарий остановился на шаге "+Math.max(1,trace.length())+".");
+            }
+            recordWorkflow(op,scope,id,version,result);
+            report(op,new JSONObject().put("actions",trace).put("localResult",new JSONTokener(result).nextValue()));
+            synchronized (this) {
+                if (isCurrent(op)) phase="workflow_completed";
+            }
+        });
+    }
+
+    private synchronized void recordWorkflow(Operation op,String scope,String id,String version,String result) throws Exception {
+        if (!isCurrent(op)) return;
+        try (WorkflowLibrary workflows=new WorkflowLibrary(context,scope)) {
+            workflows.recordManualRun(id,version,result);
         }
     }
 

@@ -60,8 +60,43 @@
       <ol class="agent-steps" id="agentSteps" hidden aria-label="Действия агента"></ol>
       <pre class="agent-result" id="agentResult" hidden></pre>
       <details id="agentDraft" class="agent-draft" hidden><summary>Черновик сценария</summary>
-        <p>Шаги для просмотра. Черновики пока нельзя запустить.</p>
         <ol id="agentDraftSteps"></ol>
+        <button type="button" class="agent-link" id="agentSaveDraft">Перенести в сценарии</button>
+      </details>
+      <details class="agent-draft workflow-library" id="agentWorkflowLibrary">
+        <summary>Сценарии на устройстве</summary>
+        <p id="agentWorkflowStatus" role="status"></p>
+        <ul id="agentWorkflowEntries"></ul>
+        <button type="button" class="agent-link" id="agentWorkflowNew">Новый сценарий</button>
+        <section id="agentWorkflowReview" hidden aria-labelledby="agentWorkflowTitle">
+          <h3 id="agentWorkflowTitle"></h3>
+          <ol id="agentWorkflowSteps"></ol>
+          <div class="agent-memory-actions">
+            <button type="button" class="primary" id="agentWorkflowPrimary"></button>
+            <button type="button" class="agent-link" id="agentWorkflowEdit">Изменить</button>
+            <button type="button" class="agent-link" id="agentWorkflowDelete">Удалить</button>
+          </div>
+          <div class="workflow-timing" id="agentWorkflowTiming" hidden>
+            <label for="agentWorkflowInterval">Повторять</label>
+            <select id="agentWorkflowInterval">
+              <option value="0">Вручную</option>
+              <option value="15">Раз в 15 минут</option>
+              <option value="30">Раз в 30 минут</option>
+              <option value="60">Раз в час</option>
+            </select>
+            <p id="agentWorkflowLastRun"></p>
+          </div>
+        </section>
+        <form id="agentWorkflowEditor" hidden>
+          <label for="agentWorkflowName">Название</label>
+          <input id="agentWorkflowName" maxlength="96" required>
+          <label for="agentWorkflowSource">Шаги сценария</label>
+          <textarea id="agentWorkflowSource" rows="6" maxlength="12288" required spellcheck="false" autocapitalize="off"></textarea>
+          <div class="agent-memory-actions">
+            <button type="submit" class="primary">Сохранить</button>
+            <button type="button" class="agent-link" id="agentWorkflowCancel">Отмена</button>
+          </div>
+        </form>
       </details>
     </section>
     <aside class="agent-controls" aria-label="Подключение и доступ">

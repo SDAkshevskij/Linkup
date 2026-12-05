@@ -1,4 +1,5 @@
 import {native} from './activity.js';
+import {initWorkflowLibrary, localResultText, workflowStepLabel} from './agent-workflows.js';
 
 const draftLabels={
     wait:'Подождать',launch_app:'Открыть приложение',find_and_click:'Найти и нажать',
@@ -7,7 +8,9 @@ const draftLabels={
 };
 const draftFields={
     ms:'Миллисекунды',package:'Приложение',uri:'Адрес',text:'Текст',match:'Совпадение',
-    nodeId:'Элемент',direction:'Направление',distance:'Расстояние',variable:'Переменная'
+    nodeId:'Элемент',direction:'Направление',distance:'Расстояние',variable:'Переменная',
+    save:'Записать в',equals:'Сравнить с',count:'Повторов',value:'Значение',args:'Параметры',
+    from:'Из переменной',field:'Поле',bind:'Подставить переменные'
 };
 
 function renderDraft(section,list,source){
@@ -18,20 +21,26 @@ function renderDraft(section,list,source){
             if(Array.isArray(parsed))steps=parsed;
         }catch{}
     }
+    renderSteps(list,steps);
+    section.hidden=!steps.length;
+    if(section.hidden)section.open=false;
+}
+
+function renderSteps(list,steps){
     list.replaceChildren(...steps.map(step=>{
         const row=document.createElement('li');
         const title=document.createElement('strong');
-        title.textContent=Object.prototype.hasOwnProperty.call(draftLabels,step.type)?draftLabels[step.type]:step.type;
+        title.textContent=step.type==='tool'?workflowStepLabel(step.params?.name):
+            Object.prototype.hasOwnProperty.call(draftLabels,step.type)?draftLabels[step.type]:workflowStepLabel(step.type);
         row.append(title);
         for(const [name,value] of Object.entries(step.params||{})){
+            if(step.type==='tool'&&name==='name')continue;
             const detail=document.createElement('small');
             detail.textContent=(Object.prototype.hasOwnProperty.call(draftFields,name)?draftFields[name]:name)+' — '+value;
             row.append(detail);
         }
         return row;
     }));
-    section.hidden=!steps.length;
-    if(section.hidden)section.open=false;
 }
 
 export function initAgentAccount(){
@@ -45,6 +54,10 @@ export function initAgentAccount(){
     const calendar=element('agentCalendar'), calendarShare=element('agentCalendarShare');
     const memoryText=element('agentMemoryText'), memoryEditor=element('agentMemoryEditor');
     const memoryEntries=element('agentMemoryEntries'), memoryState=element('agentMemoryState');
+    const workflows=initWorkflowLibrary(element,native,renderSteps,data=>{
+        render(data);
+        status.scrollIntoView({block:'nearest'});
+    });
     let activeProfile='', editing='', memoryRequest=0, calendarPermission=false;
     let timer, lastData='', phase='', loadedAccount='', requestActive=false;
     const phases={
@@ -63,9 +76,11 @@ export function initAgentAccount(){
         browser_unavailable:'Системный браузер недоступен.',
         running:'Выполняем задачу',
         cancelled:'Остановлено',
-        completed:'Ответ получен'
+        completed:'Ответ получен',
+        running_workflow:'Выполняем сценарий на устройстве',
+        workflow_completed:'Сценарий выполнен'
     };
-    const busy=value=>['loading','waiting_for_browser','switching','loading_models','running','signing_out'].includes(value);
+    const busy=value=>['loading','waiting_for_browser','switching','loading_models','running','running_workflow','signing_out'].includes(value);
     function options(select,values,value,label){
         const previous=select.value;
         const next=values.map(entry=>new Option(label(entry),entry.id));
@@ -90,6 +105,7 @@ export function initAgentAccount(){
             resetCalendar();
         }
         activeProfile=profile;
+        workflows.sync(profile,running,data.task?.draft);
         memory.hidden=!profile;
         memoryShare.disabled=running||!data.plan;
         activity.hidden=!profile;
@@ -110,7 +126,7 @@ export function initAgentAccount(){
         element('agentSignOut').hidden=!accounts.find(value=>value.id===data.active)?.connected;
         element('agentConnect').textContent=accounts.length?'Добавить аккаунт ChatGPT':'Continue with ChatGPT';
         element('agentReconnect').hidden=!data.active;
-        element('agentStop').hidden=!['running','waiting_for_browser','loading_models'].includes(phase);
+        element('agentStop').hidden=!['running','running_workflow','waiting_for_browser','loading_models'].includes(phase);
         element('agentRun').disabled=running||!models.length||!data.plan;
         element('agentClearFolder').hidden=!data.folder;
         element('agentNames').disabled=!data.folder||running;
@@ -120,7 +136,7 @@ export function initAgentAccount(){
         steps.replaceChildren(...trace.map(entry=>{
             const step=document.createElement('li');
             const label=document.createElement('span');
-            const description=entry.description||'Действие агента';
+            const description=entry.workflowStep?workflowStepLabel(entry.workflowStep):entry.description||'Действие агента';
             label.textContent=entry.requested?'Запрос агента · '+description:description;
             step.append(label);
             if(entry.result?.names?.length){
@@ -141,7 +157,7 @@ export function initAgentAccount(){
         }));
         steps.hidden=!trace.length;
         const result=element('agentResult');
-        result.textContent=data.task?.text||'';
+        result.textContent=data.task?.text||localResultText(data.task?.localResult);
         result.hidden=!result.textContent;
         renderDraft(element('agentDraft'),element('agentDraftSteps'),data.task?.draft);
         if(!data.plan)loadedAccount='';
@@ -239,7 +255,7 @@ export function initAgentAccount(){
         poll();
         timer=setInterval(poll,650);
     };
-    dialog.addEventListener('close',()=>{clearInterval(timer);resetMemory();resetActivity();resetCalendar();});
+    dialog.addEventListener('close',()=>{clearInterval(timer);resetMemory();resetActivity();resetCalendar();workflows.close();});
     memory.addEventListener('toggle',()=>{
         if(memory.open)memoryAction('agentMemory');
         else{

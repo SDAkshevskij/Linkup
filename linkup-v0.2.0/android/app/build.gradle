@@ -12,7 +12,9 @@ android {
 
 dependencies {
  implementation project(':phoneuse-engine')
+ implementation project(':openring-runtime')
  implementation "androidx.core:core:1.15.0"
+ implementation 'androidx.work:work-runtime:2.10.5'
  androidTestImplementation "androidx.test:runner:1.6.2"
  androidTestImplementation "androidx.test:core:1.6.1"
  androidTestImplementation "androidx.test.ext:junit:1.2.1"

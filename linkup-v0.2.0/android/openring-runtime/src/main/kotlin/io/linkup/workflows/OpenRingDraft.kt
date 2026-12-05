@@ -11,9 +11,16 @@ import kotlinx.serialization.json.jsonPrimitive
 /** Imports the upstream data format. Drafts carry no approval and no schedule. */
 object OpenRingDraft {
     private val types = setOf("wait", "launch_app", "find_and_click", "click_node", "swipe",
-        "long_press", "back", "home", "extract_text")
+        "long_press", "back", "home", "extract_text", "tool", "set", "pick", "if", "repeat", "end", "assert", "output")
 
     fun canonical(source: String): String {
+        val encoded = Json.encodeToString(decode(source))
+        // The schedule is a fresh upstream default. A model draft cannot arm it.
+        val schedule = Json.encodeToString(Schedule())
+        return """{"steps":$encoded,"schedule":$schedule}"""
+    }
+
+    internal fun decode(source: String): List<ScriptStep> {
         require(source.toByteArray(Charsets.UTF_8).size <= 12_288) { "Workflow draft exceeds its limit" }
         limitNesting(source)
         val raw = Json.parseToJsonElement(source).jsonArray
@@ -30,11 +37,7 @@ object OpenRingDraft {
                 }) { "Invalid workflow parameters" }
             }
         }
-        val steps = Json.decodeFromString<List<ScriptStep>>(source)
-        val encoded = Json.encodeToString(steps)
-        // The schedule is a fresh upstream default. A model draft cannot arm it.
-        val schedule = Json.encodeToString(Schedule())
-        return """{"steps":$encoded,"schedule":$schedule}"""
+        return Json.decodeFromString<List<ScriptStep>>(source)
     }
 
     private fun limitNesting(source: String) {
