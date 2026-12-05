@@ -10,7 +10,7 @@
 
 ## Android
 
-Для Android 10+ доступен подписанный выпуск v0.2.1. GitHub Actions собирает APK и проверяет его на эмуляторе API 35. Проект использует target/compile SDK 35. Установите Android Studio с SDK Platform 35, Build Tools и JDK 17; откройте папку `android`, дождитесь Gradle Sync, затем Build > Build Bundle(s)/APK(s) > Build APK(s). Альтернатива: Gradle 8.9, ANDROID_HOME/ANDROID_SDK_ROOT и `bash android/build-apk.sh`. Файл `android/app/build/outputs/apk/debug/app-debug.apk`. Установите APK на собственный телефон, разрешив установку из выбранного источника. Приложение не требует root или ADB. Исходники и папка `ui` должны оставаться вместе. Для постоянных обновлений используйте один и тот же ключ подписи, debug-сборки из разных сред могут отличаться.
+Для Android 10+ доступен подписанный выпуск v0.2.1. GitHub Actions собирает APK и проверяет его на эмуляторе API 35. Проект использует target/compile SDK 35. Установите Android Studio с SDK Platform 35, Build Tools и JDK 21; откройте папку `android`, дождитесь Gradle Sync, затем Build > Build Bundle(s)/APK(s) > Build APK(s). Альтернатива: Gradle 8.9, ANDROID_HOME/ANDROID_SDK_ROOT и `bash android/build-apk.sh`. Файл `android/app/build/outputs/apk/debug/app-debug.apk`. Установите APK на собственный телефон, разрешив установку из выбранного источника. Приложение не требует root или ADB. Исходники и папка `ui` должны оставаться вместе. Для постоянных обновлений используйте один и тот же ключ подписи, debug-сборки из разных сред могут отличаться.
 
 ## Подключение Supabase (на обоих устройствах)
 
