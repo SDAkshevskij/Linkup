@@ -14,6 +14,10 @@ Checkpoint `ba86b69` passed Android and Linux CI with the workflow library and L
 
 On the Java 21 build, `javap -verbose` reported class-file major 65 for MainActivity, DonorRun and WorkflowProgram. `aapt dump badging` confirmed `io.linkup.app`, version code 3 and SDKs min 29 and target 35. Gradle built both APKs, ran 272 donor and integration JVM tests and reported 0 lint errors. The targeted API 36 Agent suite passed all 15 tests, including app-search consent, offline workflow execution, WorkManager, SQLite and native record crypto. CI now runs native validation on API 29 alongside the existing API 35 suite.
 
+`bash tools/test-android-upgrade.sh` on API 36 and JDK 21 passed all three fixture phases across code 2 → 3. Android rejected the incompatible certificate and accepted the matching test signature. Settings, session, Activity and local Transfer fixtures persisted. This exercises the branch's upgrade path with temporary PKCS12 keys. It leaves the later upgrade from the published release to v0.3.0 as a release gate.
+
+The Linux SIWC vault adapter now uses the libsecret Secret Service binding and stores one protected item per enrollment. An isolated D-Bus/GNOME Keyring exercised repeat reads, rotation and clearing across two synthetic profiles. A subprocess with an unavailable bus confirmed fail-closed storage. All three adapter tests passed. Linux's complete SIWC transport and UI remain open.
+
 Android Agent can also search visible launcher apps under one-task consent. The actual `PackageManager` result reaches the OpenPhoneUse exchange harness without an app launch or screen read. App control remains gated by the foreground permission broker. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
 
 Code checkpoint `062b26b` builds debug and instrumentation APKs. Local Gradle reported 256 module checks and lint with 0 errors and 10 warnings. Android test compilation fixes the instance/statically invoked display API that stopped the previous GitHub run. [Previous CI failure](https://github.com/SDAkshevskij/Linkup/actions/runs/46908065598)

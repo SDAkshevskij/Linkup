@@ -142,10 +142,23 @@ jobs:
       - name: Install Qt WebEngine test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-pyqt5.qtwebengine python3-pyqt5.qtwebchannel python3-nacl libsodium23 xvfb xauth libgl1-mesa-dri openbox wmctrl x11-utils xprintidle xterm
+          sudo apt-get install -y python3-pyqt5.qtwebengine python3-pyqt5.qtwebchannel python3-nacl libsodium23 gir1.2-secret-1 python3-gi gnome-keyring dbus-daemon xvfb xauth libgl1-mesa-dri openbox wmctrl x11-utils xprintidle xterm
       - name: Native libsodium known-answer checks
         working-directory: linkup-v0.2.0
         run: /usr/bin/python3 tests/generate_secure_wire_vector.py --check
+      - name: Protected Linux Agent profiles
+        working-directory: linkup-v0.2.0
+        run: |
+          work=$(mktemp -d)
+          trap 'rm -rf -- "$work"' EXIT
+          export XDG_RUNTIME_DIR="$work/run" XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data"
+          install -d -m 700 "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
+          export LINKUP_TEST_SECRET_SERVICE=1
+          timeout 45 dbus-run-session -- bash -c '
+            set -eu
+            printf "%s\n" linkup-ci-disposable | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+            /usr/bin/python3 -m unittest discover -s tests -p test_agent_vault.py -v
+          '
       - name: Linux agent and packaged upgrade tests
         working-directory: linkup-v0.2.0
         env:
