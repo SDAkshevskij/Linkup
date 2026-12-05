@@ -51,6 +51,11 @@ public class ActivityIntegrationTest {
             }while(!observed&&SystemClock.elapsedRealtime()<deadline);
             assertTrue("The deferred job recorded an actual Settings session",observed);
             assertTrue(collector.diagnostics().getLong("last_job")>=consent);
+            var zone=java.time.ZoneId.systemDefault();
+            String recordedDay=java.time.Instant.ofEpochMilli(consent).atZone(zone).toLocalDate().toString();
+            var agentSummary=new JSONObject(collector.agentSummary(recordedDay));
+            assertTrue("A real OS session is available to the Agent summary",agentSummary.getLong("recorded_app_ms")>0);
+            assertFalse(agentSummary.toString().contains("com.android.settings"));
             shell("input keyevent KEYCODE_BACK");
             waitForForeground("io.linkup.app");
             waitTrue(scenario,MobileUiTest.READY);

@@ -1,0 +1,12 @@
+app/src/test/java/com/phoneuse/agent/AgentLoopTest.kt
+app/src/test/java/com/phoneuse/agent/FakeDeviceController.kt
+app/src/test/java/com/phoneuse/agent/FakeUserGate.kt
+app/src/test/java/com/phoneuse/agent/RoutineToolTest.kt
+app/src/test/java/com/phoneuse/agent/ToolExecutorTest.kt
+app/src/test/java/com/phoneuse/memory/InMemoryMemoryStore.kt
+app/src/test/java/com/phoneuse/memory/MemoryStoreContractTest.kt
+app/src/test/java/com/phoneuse/phone/CalendarToolTest.kt
+app/src/test/java/com/phoneuse/routine/RoutineEngineTest.kt
+app/src/test/java/com/phoneuse/routine/RoutineJsonTest.kt
+app/src/test/java/com/phoneuse/routine/RoutinePlanTest.kt
+app/src/test/java/com/phoneuse/screen/TreeCompressorTest.kt

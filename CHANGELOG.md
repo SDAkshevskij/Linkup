@@ -1,5 +1,19 @@
 # Changelog
 
+## Agent development branch
+
+- Added Android Sign in with ChatGPT, protected account profiles, direct Responses streaming and owner-approved SAF filename search for review. The complete v0.3.0 contract and physical validation remain open.
+- Replaced the Android task loop with OpenPhoneUse's Kotlin engine, tool executor and registry. Kept LinkUp's SIWC account and transport code. Added the donor's device status tool without a folder grant, and OpenRing workflow drafts that require review before use. [Pinned sources and test provenance](THIRD_PARTY.md)
+- Displayed workflow drafts in their execution order with readable steps. Removed raw tool data from Android debug logs and corrected the virtual-display test's call to Android's launch policy. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
+- Kept the task action visible in compact landscape. Updated Linux Activity test setup to verify X11 window mapping before real focus changes and collection.
+- Added on-device Android Agent memory per ChatGPT profile, with local editing and one-task permission to recall notes. Added the device clock and an optional daily summary of local Activity, with overlap and civil-day handling. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
+- Connected the OpenPhoneUse Android calendar reader to the Agent with system permission and one-task consent. Shared events include their titles and times. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
+- Added a profile-scoped Android workflow library using OpenRing. Approved versions run offline, support bounded conditions and repeats, and can schedule safe reads of the local device and Activity. Editing a workflow requires fresh approval and clears its schedule. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
+- Connected the draft S1 record format to native Android and Linux authentication and transactional SQLite inboxes. Verified shared framing vectors, tamper rejection and replay protection for synthetic records. [Wire contract](SECURITY_PROTOCOL.md)
+- Aligned Android application, libraries and build pipelines on Java 21 for the native crypto dependency. The minimum Android SDK remains 29.
+- Added one-task permission to search launchable Android apps by label or package ID through the donor registry. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
+- Added and verified a Linux Secret Service credential adapter for the independent SIWC client. [Current integration status](STATUS.md)
+
 ## Unreleased — Activity reliability and cloud containment
 
 - Repaired Android foreground bootstrap and Linux X11 diagnostics. Rendered local SQLite history independently of cloud access and moved source permissions into integrated controls.

@@ -1,3 +1,4 @@
+import {initAgentAccount} from './agent-account.js';
 import {all,get,put,del,saveItem,removeItem,consumeInbox} from './db.js';
 import {Supabase,Drive,YandexDrive,assertPublicKey} from './cloud.js';
 import {projectUrl,signIn,verifyDisk,cloudStep} from './cloud-settings.js';
@@ -178,3 +179,5 @@ $('allowLegacy').onclick=()=>{
 let importingShare=false;async function importShare(){if(importingShare)return;importingShare=true;try{if(window.LinkUpNative){const incoming=await native('shareList');if(incoming.text){$('message').value+=($('message').value?'\n':'')+incoming.text;resize();}for(const f of incoming.files){const parts=[];let offset=0;for(;;){const encoded=await native('shareRead',{index:f.index,offset});if(!encoded)break;const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0));parts.push(bytes);offset+=bytes.length;if(f.size>=0&&offset>=f.size)break;}stage([new File(parts,f.name,{type:f.mime||'application/octet-stream'})]);}await native('shareClear');}const shared=await consumeInbox();for(const x of shared){if(x.files?.length)stage(x.files);if(x.text){$('message').value+=($('message').value?'\n':'')+x.text;resize();}}}catch(e){toast(e.message,true);}finally{importingShare=false;}}
 window.linkupImportShare=importShare;
 setup();initActivity(()=>config);importShare();
+
+initAgentAccount();

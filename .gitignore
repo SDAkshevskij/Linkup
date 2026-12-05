@@ -14,6 +14,7 @@ local.properties
 *.db
 # Build and IDE output
 .gradle/
+.kotlin/
 **/build/
 .idea/
 *.iml

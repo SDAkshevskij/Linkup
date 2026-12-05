@@ -17,6 +17,7 @@ import android.view.inputmethod.InputConnection;
 import android.webkit.*;
 import android.widget.FrameLayout;
 import androidx.core.graphics.Insets;
+import io.linkup.app.agent.AgentAccounts;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
@@ -29,6 +30,8 @@ public class MainActivity extends Activity {
     private static final String START_URL = "https://" + HOST + "/ui/index.html";
     private static final int BACKGROUND = 0xff101211;
     private static final int FILE_PICKER = 10;
+    private static final int AGENT_FOLDER = 11;
+    private static final int AGENT_CALENDAR = 12;
     private final ReleaseUpdater updater = new ReleaseUpdater(this);
     private WebSession session;
     WebView web;
@@ -146,6 +149,15 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
         if (updater.onActivityResult(request, result)) return;
+        if (request == AGENT_FOLDER) {
+            if (result == RESULT_OK && data != null && data.getData() != null) {
+                try { session.accounts().acceptFolder(data.getData(),data.getFlags()); }
+                catch (RuntimeException unavailable) {
+                    android.widget.Toast.makeText(this,"Не удалось открыть выбранную папку",android.widget.Toast.LENGTH_SHORT).show();
+                }
+            }
+            return;
+        }
         if (request != FILE_PICKER || session.chooser == null) return;
         ValueCallback<Uri[]> callback = session.chooser;
         session.chooser = null;
@@ -170,6 +182,7 @@ public class MainActivity extends Activity {
         session.context.setBaseContext(getApplicationContext());
         if (!isChangingConfigurations()) {
             if (session.chooser != null) session.chooser.onReceiveValue(null);
+            session.closeAccounts();
             web.destroy();
             session.collector.close();
         }
@@ -184,6 +197,16 @@ public class MainActivity extends Activity {
     // Keep the live document and its transient state in memory during an Activity relaunch.
     private static final class WebSession {
         final MutableContextWrapper context;
+        private AgentAccounts agentAccounts;
+
+        synchronized AgentAccounts accounts() {
+            if (agentAccounts == null) agentAccounts = new AgentAccounts(context.getApplicationContext());
+            return agentAccounts;
+        }
+
+        synchronized void closeAccounts() {
+            if (agentAccounts != null) agentAccounts.close();
+        }
         final WebView web;
         final Bridge bridge = new Bridge();
         final CloudProbe cloudProbe = new CloudProbe();
@@ -271,5 +294,52 @@ public class MainActivity extends Activity {
         }
     }
 
- private String callFromWeb(String action,String raw){try{JSONObject a=new JSONObject(raw);Object v=JSONObject.NULL;switch(action){case "probeSupabase":session.cloudProbe.start(a.getString("url"));break;case "probeSupabaseResult":v=session.cloudProbe.result();break;case "checkUpdate":runOnUiThread(updater::check);break;case "activityDiagnostics":v=session.collector.diagnostics();break;case "status":v=session.collector.status();break;case "activity":try{session.collector.collect();}catch(Exception failure){session.collector.p.edit().putString("collect_error","Не удалось считать данные Android").apply();}v=new JSONObject().put("rows",session.collector.rows(a.getLong("from"),a.getLong("to"))).put("status",session.collector.status());break;case "configure":session.collector.configure(a);CollectJob.schedule(MainActivity.this);CollectJob.EXEC.execute(()->CollectJob.run(MainActivity.this));break;case "eraseActivity":session.collector.erase();break;case "disableCloud":session.collector.disableCloud();break;case "permission":runOnUiThread(()->startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)));break;case "locationPermission":runOnUiThread(()->{if(!session.collector.locationAllowed())requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},20);else if(checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)!=PackageManager.PERMISSION_GRANTED){startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}});break;case "openUrl":Uri u=Uri.parse(a.getString("url"));if(!"https".equals(u.getScheme())||!"www.openstreetmap.org".equals(u.getHost()))throw new Exception("URL не разрешён");runOnUiThread(()->startActivity(new Intent(Intent.ACTION_VIEW,u)));break;case "copy":runOnUiThread(()->getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("LinkUp",a.optString("text"))));break;case "paste":{android.content.ClipboardManager cm=getSystemService(android.content.ClipboardManager.class);ClipData clip=cm.getPrimaryClip();v=clip==null?"":clip.getItemAt(0).coerceToText(MainActivity.this).toString();break;}case "downloadBegin":{String name=a.getString("name").replaceAll("[/\\\\\\x00]","_");ContentValues cv=new ContentValues();cv.put(MediaStore.Downloads.DISPLAY_NAME,name);cv.put(MediaStore.Downloads.MIME_TYPE,a.optString("mime","application/octet-stream"));cv.put(MediaStore.Downloads.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/LinkUp");cv.put(MediaStore.Downloads.IS_PENDING,1);Uri uri=getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,cv);if(uri==null)throw new Exception("Не удалось создать файл");String id=UUID.randomUUID().toString();session.downloads.put(id,uri);v=id;break;}case "downloadChunk":{Uri uri=session.downloads.get(a.getString("id"));if(uri==null)throw new Exception("Файл не открыт");try(OutputStream out=getContentResolver().openOutputStream(uri,"wa")){out.write(android.util.Base64.decode(a.getString("data"),android.util.Base64.DEFAULT));}break;}case "downloadEnd":case "downloadAbort":{Uri uri=session.downloads.remove(a.getString("id"));if(uri!=null){if(action.equals("downloadAbort"))getContentResolver().delete(uri,null,null);else{ContentValues cv=new ContentValues();cv.put(MediaStore.Downloads.IS_PENDING,0);getContentResolver().update(uri,cv,null,null);}}break;}case "shareList":{JSONArray list=new JSONArray();synchronized(MainActivity.this){for(int i=0;i<session.shares.size();i++){Uri uri=session.shares.get(i);String name="file";long size=-1;try(Cursor q=getContentResolver().query(uri,null,null,null,null)){if(q!=null&&q.moveToFirst()){int n=q.getColumnIndex(OpenableColumns.DISPLAY_NAME),z=q.getColumnIndex(OpenableColumns.SIZE);if(n>=0)name=q.getString(n);if(z>=0)size=q.getLong(z);}}list.put(new JSONObject().put("index",i).put("name",name).put("size",size).put("mime",getContentResolver().getType(uri)));}v=new JSONObject().put("text",session.shareText).put("files",list);}break;}case "shareRead":{int index=a.getInt("index");Uri uri; synchronized(MainActivity.this){uri=session.shares.get(index);}long off=a.getLong("offset");try(InputStream in=getContentResolver().openInputStream(uri)){long skipped=0;while(skipped<off){long n=in.skip(off-skipped);if(n<=0){if(in.read()==-1)break;n=1;}skipped+=n;}byte[] buf=new byte[192*1024];int n=0,x;while(n<buf.length&&(x=in.read(buf,n,buf.length-n))>0)n+=x;v=android.util.Base64.encodeToString(buf,0,n,android.util.Base64.NO_WRAP);}break;}case "shareClear":synchronized(MainActivity.this){session.shareText="";session.shares.clear();}break;default:throw new Exception("Неизвестная операция");}return new JSONObject().put("value",v).toString();}catch(Exception e){try{return new JSONObject().put("error",String.valueOf(e.getMessage())).toString();}catch(Exception ignored){return "{\"error\":\"Unknown\"}";}}}
+ private JSONObject agentAction(String action,JSONObject args) throws Exception {
+     AgentAccounts accounts = session.accounts();
+     switch(action) {
+         case "agentState": break;
+         case "agentMemory": case "agentMemorySave": case "agentMemoryDelete": {
+             long id=args.has("id") ? Long.parseLong(args.getString("id")) : 0;
+             if (id<0 || (action.equals("agentMemoryDelete") && id==0)) {
+                 throw new IllegalArgumentException("Не удалось определить запись.");
+             }
+             return accounts.memory(args.getString("account"),action,id,args.optString("text"));
+         }
+         case "agentWorkflows": case "agentWorkflowSave": case "agentWorkflowApprove":
+         case "agentWorkflowDelete": case "agentWorkflowSchedule": case "agentWorkflowRun":
+             return accounts.workflows(action,args,session.collector::agentSummary);
+         case "agentConnect": accounts.connect(this,args.optString("account")); break;
+         case "agentSwitch": accounts.select(args.getString("account")); break;
+         case "agentModels": accounts.models(); break;
+         case "agentSignOut": accounts.signOut(); break;
+         case "agentStop": accounts.cancel(); break;
+         case "agentUsage": accounts.manageUsage(this); break;
+         case "agentClearFolder": accounts.clearFolder(); break;
+         case "agentCalendarPermission":
+             runOnUiThread(() -> {
+                 if (!accounts.calendarAllowed()) requestPermissions(new String[]{Manifest.permission.READ_CALENDAR},AGENT_CALENDAR);
+             });
+             break;
+         case "agentChooseFolder":
+             runOnUiThread(() -> {
+                 Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
+                         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+                 try { startActivityForResult(picker, AGENT_FOLDER); }
+                 catch (ActivityNotFoundException failure) {
+                     android.widget.Toast.makeText(this,"Системный выбор папки недоступен",android.widget.Toast.LENGTH_SHORT).show();
+                 }
+             });
+             break;
+         case "agentRun": accounts.run(args.getString("task"),args.getString("model"),
+                 args.optBoolean("allowNames"),args.optString("memoryAccount"),
+                 args.optString("activityAccount"),session.collector::agentSummary,
+                 args.optString("calendarAccount"),args.optString("appsAccount")); break;
+         default: throw new IllegalArgumentException("Неизвестная операция агента");
+     }
+     return accounts.state();
+ }
+
+ private String callFromWeb(String action,String raw){try{JSONObject a=new JSONObject(raw);
+ if(action.startsWith("agent"))return new JSONObject().put("value",agentAction(action,a)).toString();
+ Object v=JSONObject.NULL;switch(action){case "probeSupabase":session.cloudProbe.start(a.getString("url"));break;case "probeSupabaseResult":v=session.cloudProbe.result();break;case "checkUpdate":runOnUiThread(updater::check);break;case "activityDiagnostics":v=session.collector.diagnostics();break;case "status":v=session.collector.status();break;case "activity":try{session.collector.collect();}catch(Exception failure){session.collector.p.edit().putString("collect_error","Не удалось считать данные Android").apply();}v=new JSONObject().put("rows",session.collector.rows(a.getLong("from"),a.getLong("to"))).put("status",session.collector.status());break;case "configure":session.collector.configure(a);CollectJob.schedule(MainActivity.this);CollectJob.EXEC.execute(()->CollectJob.run(MainActivity.this));break;case "eraseActivity":session.collector.erase();break;case "disableCloud":session.collector.disableCloud();break;case "permission":runOnUiThread(()->startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)));break;case "locationPermission":runOnUiThread(()->{if(!session.collector.locationAllowed())requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},20);else if(checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION)!=PackageManager.PERMISSION_GRANTED){startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}});break;case "openUrl":Uri u=Uri.parse(a.getString("url"));if(!"https".equals(u.getScheme())||!"www.openstreetmap.org".equals(u.getHost()))throw new Exception("URL не разрешён");runOnUiThread(()->startActivity(new Intent(Intent.ACTION_VIEW,u)));break;case "copy":runOnUiThread(()->getSystemService(android.content.ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("LinkUp",a.optString("text"))));break;case "paste":{android.content.ClipboardManager cm=getSystemService(android.content.ClipboardManager.class);ClipData clip=cm.getPrimaryClip();v=clip==null?"":clip.getItemAt(0).coerceToText(MainActivity.this).toString();break;}case "downloadBegin":{String name=a.getString("name").replaceAll("[/\\\\\\x00]","_");ContentValues cv=new ContentValues();cv.put(MediaStore.Downloads.DISPLAY_NAME,name);cv.put(MediaStore.Downloads.MIME_TYPE,a.optString("mime","application/octet-stream"));cv.put(MediaStore.Downloads.RELATIVE_PATH,Environment.DIRECTORY_DOWNLOADS+"/LinkUp");cv.put(MediaStore.Downloads.IS_PENDING,1);Uri uri=getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI,cv);if(uri==null)throw new Exception("Не удалось создать файл");String id=UUID.randomUUID().toString();session.downloads.put(id,uri);v=id;break;}case "downloadChunk":{Uri uri=session.downloads.get(a.getString("id"));if(uri==null)throw new Exception("Файл не открыт");try(OutputStream out=getContentResolver().openOutputStream(uri,"wa")){out.write(android.util.Base64.decode(a.getString("data"),android.util.Base64.DEFAULT));}break;}case "downloadEnd":case "downloadAbort":{Uri uri=session.downloads.remove(a.getString("id"));if(uri!=null){if(action.equals("downloadAbort"))getContentResolver().delete(uri,null,null);else{ContentValues cv=new ContentValues();cv.put(MediaStore.Downloads.IS_PENDING,0);getContentResolver().update(uri,cv,null,null);}}break;}case "shareList":{JSONArray list=new JSONArray();synchronized(MainActivity.this){for(int i=0;i<session.shares.size();i++){Uri uri=session.shares.get(i);String name="file";long size=-1;try(Cursor q=getContentResolver().query(uri,null,null,null,null)){if(q!=null&&q.moveToFirst()){int n=q.getColumnIndex(OpenableColumns.DISPLAY_NAME),z=q.getColumnIndex(OpenableColumns.SIZE);if(n>=0)name=q.getString(n);if(z>=0)size=q.getLong(z);}}list.put(new JSONObject().put("index",i).put("name",name).put("size",size).put("mime",getContentResolver().getType(uri)));}v=new JSONObject().put("text",session.shareText).put("files",list);}break;}case "shareRead":{int index=a.getInt("index");Uri uri; synchronized(MainActivity.this){uri=session.shares.get(index);}long off=a.getLong("offset");try(InputStream in=getContentResolver().openInputStream(uri)){long skipped=0;while(skipped<off){long n=in.skip(off-skipped);if(n<=0){if(in.read()==-1)break;n=1;}skipped+=n;}byte[] buf=new byte[192*1024];int n=0,x;while(n<buf.length&&(x=in.read(buf,n,buf.length-n))>0)n+=x;v=android.util.Base64.encodeToString(buf,0,n,android.util.Base64.NO_WRAP);}break;}case "shareClear":synchronized(MainActivity.this){session.shareText="";session.shares.clear();}break;default:throw new Exception("Неизвестная операция");}return new JSONObject().put("value",v).toString();}catch(Exception e){try{return new JSONObject().put("error",String.valueOf(e.getMessage())).toString();}catch(Exception ignored){return "{\"error\":\"Unknown\"}";}}}
 }

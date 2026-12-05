@@ -1,5 +1,7 @@
 package io.linkup.app;
 import android.Manifest;import android.app.*;import android.app.usage.*;import android.content.*;import android.content.pm.PackageManager;import android.database.*;import android.database.sqlite.*;import android.location.*;import android.os.*;import org.json.*;import java.nio.charset.StandardCharsets;import java.util.*;import java.util.concurrent.*;
+import java.time.LocalDate;
+import java.time.ZoneId;
 final class Collector extends SQLiteOpenHelper {
  static final Object LOCK=new Object(); final Context c; final SharedPreferences p;
  Collector(Context context){super(context,"activity.db",null,1);c=context.getApplicationContext();p=c.getSharedPreferences("activity",0);}
@@ -203,4 +205,34 @@ final class Collector extends SQLiteOpenHelper {
   }
  }
  JSONArray rows(long a,long b)throws Exception{JSONArray r=new JSONArray();try(Cursor q=getReadableDatabase().rawQuery("select payload,owner from events where start<? and end>=? order by start",new String[]{""+b,""+a})){while(q.moveToNext())r.put(new JSONObject(q.getString(0)).put("owner",q.getString(1)));}return r;}
+
+ String agentSummary(String day) {
+  try {
+   return agentDaySummary(getReadableDatabase(),LocalDate.parse(day),ZoneId.systemDefault()).toString();
+  } catch (Exception unavailable) {
+   return "ERROR: local Activity summary unavailable";
+  }
+ }
+
+ static JSONObject agentDaySummary(SQLiteDatabase db,LocalDate day,ZoneId zone) throws JSONException {
+  long from=day.atStartOfDay(zone).toInstant().toEpochMilli();
+  long to=day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli();
+  long duration=0, coveredUntil=from;
+  int sessions=0, read=0;
+  try (Cursor rows=db.rawQuery("SELECT start,end,payload FROM events"
+          +" WHERE owner='' AND start<? AND end>? ORDER BY start LIMIT 10001",
+          new String[]{Long.toString(to),Long.toString(from)})) {
+   while (rows.moveToNext()) {
+    if (++read>10000) throw new IllegalStateException("Activity summary limit");
+    if (!"app".equals(new JSONObject(rows.getString(2)).optString("kind"))) continue;
+    long start=Math.max(from,rows.getLong(0));
+    long end=Math.min(to,rows.getLong(1));
+    if (start>=end) continue;
+    sessions++;
+    duration+=Math.max(0,end-Math.max(start,coveredUntil));
+    coveredUntil=Math.max(coveredUntil,end);
+   }
+  }
+  return new JSONObject().put("day",day.toString()).put("recorded_app_ms",duration).put("sessions",sessions);
+ }
 }
