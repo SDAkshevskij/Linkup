@@ -20,3 +20,12 @@ LinkUp retains Android API 29 support, app identity, data directories, and the r
 - LinkUp opens the donor `ChatDb` and `SqliteMemoryStore` in a separate app-private, no-backup SQLite database for each SIWC registration. Only the local UI can add, edit or remove entries. It excludes model-driven writes and uses a one-task grant to expose the donor's `recall` tool. Activity shares only aggregate per-day results from LinkUp's existing SQLite history. Revoking the task prevents subsequent private-data model exchanges.
 - `AndroidPersonalData.kt` and `CalendarToolTest.kt` come from the same pinned OpenPhoneUse revision. LinkUp activates `AndroidCalendarSource`, `CalendarTool` and `PhoneModule` with a read-only configuration. The source caps the scan, omits event locations and provider IDs, and sends at most 50 titles and timestamps through the tool. Both the registry and the source deny writes in this configuration. `READ_CALENDAR` is the only permission added for this import. The call, alarm and contact classes in the upstream file have no registered tool or new permissions.
 - Tool outputs, retrieved notes and filenames remain untrusted observations. The active registry excludes screen content, URLs from other apps, contacts and cloud actions. Remote actions require S1–S5.
+
+## Native Android record crypto
+
+Android uses [LazySodium 5.2.0](https://github.com/terl/lazysodium-android/tree/d8b1885cff127a47b5a3bd9bcf0a53d36c372855), MPL-2.0, with its pinned Java submodule `e18332d87400bba39037a8b0ed792ee3943178e4`, upstream libsodium 1.0.20 (ISC) and [JNA 5.17.0](https://github.com/java-native-access/jna/tree/5.17.0) under its Apache-2.0 option. Unmodified AARs provide the exact libsodium APIs on arm64-v8a, armeabi-v7a, x86_64 and x86. The APK includes their license texts. LinkUp's adapter supplies canonical framing, authenticated order and the SQLite transaction. [Protocol and tests](SECURITY_PROTOCOL.md)
+
+| Maven Central artifact | SHA-256 checked during integration |
+|---|---|
+| `com.goterl:lazysodium-android:5.2.0@aar` | `b5378c1d9db2573d61b304e89cf83db187a05c3e4ff081d9b2ef3d0bb00ca314` |
+| `net.java.dev.jna:jna:5.17.0@aar` | `4dbeffffa665d97ad5aa7eee297531d3c841a86716ab7f774fd6956422b3cf38` |

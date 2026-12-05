@@ -1,6 +1,6 @@
 # LinkUp E2EE v1 — draft wire contract (S1)
 
-**Status:** local framing and Linux authenticated inbox are implemented in the Agent draft branch. Cloud distribution and execution remain disabled. Android native crypto, verified enrollment and rotation, OS-protected key storage, encrypted file transport and provider cutover remain release gates. [Framing source PR](https://github.com/SDAkshevskij/Linkup/pull/6)
+**Status:** Android and Linux implement local native authenticated record framing and atomic inbox staging in the Agent draft branch. Cloud distribution and execution remain disabled. Verified enrollment and rotation, OS-protected key storage, authenticated dispatch, encrypted file transport and provider cutover remain release gates. [Framing source PR](https://github.com/SDAkshevskij/Linkup/pull/6)
 
 ## Threat model and boundary
 
@@ -38,7 +38,7 @@ Record plaintext is capped at 1 MiB in v1, excluding the 16-byte tag. Envelope l
 
 ## Receiver/lifecycle gates still required
 
-Linux `stage_record` deduplicates account and record UUID together with insertion of the authenticated plaintext into an app-private SQLite inbox. It saves the highest accepted epoch and rejects a conflicting ciphertext or a lower epoch. The application effect still needs a transaction with the durable dispatch receipt before remote commands become usable. Trust snapshots must come from the verified roster, with S2 responsible for durable membership and key rotation.
+Android `SecureRecords.stage` and Linux `stage_record` deduplicate account and record UUID together with insertion of authenticated plaintext into an app-private SQLite inbox. They save the highest accepted epoch and reject a conflicting ciphertext or a lower epoch. The application effect still needs a transaction with the durable dispatch receipt before remote commands become usable. Trust snapshots must come from the verified roster, with S2 responsible for durable membership and key rotation.
 
 Enrollment must bind account, both device identities and roles, both X25519/Ed25519 public keys and an expiring one-time challenge into at least a 128-bit out-of-band transcript fingerprint and proof of possession. Owner signature covers recipient/account/epoch/challenge-bound sealed-key envelope. Verify before unsealing. Only the owner-authorized writer changes membership. Revocation rotates to a fresh epoch key for remaining devices. This is stored-history encryption, not a forward-secret ratchet.
 
@@ -52,8 +52,10 @@ Enrollment must bind account, both device identities and roles, both X25519/Ed25
 | XChaCha oracle | Reuse expected test output | test/default/aead_xchacha20poly1305.c and .exp at pinned revision | ISC test-vector data |
 | Ed25519 oracle | Reuse RFC 8032 vector 1 | RFC 8032 | Standard test vector |
 | Linux runtime binding | PyNaCl AEAD, nonce and Ed25519 plus the system libsodium `crypto_kdf` ABI | Linux fixture used PyNaCl 1.5.0 and libsodium 1.0.18 | Native API tests pass locally. Use supported distro package updates. App deployment and protected key storage remain open. |
-| Android runtime binding | Evaluate pinned libsodium NDK/JNI or maintained exact-API binding | jedisct1/libsodium | Not integrated or pinned yet |
+| Android runtime binding | LazySodium Android 5.2.0 with libsodium 1.0.20 and JNA 5.17.0 | [Release and sources](https://github.com/terl/lazysodium-android/releases/tag/v5.2.0) | API 36 x86_64 verifies decrypting the shared vector, sealing and opening an empty record, wrong key and signature rejection, and persistent replay. Android ARM hardware awaits verification. |
 
 The synthetic LinkUp fixture is checked only after the loaded libsodium passes external KDF/XChaCha known-answer vectors and RFC 8032 Ed25519. The fixture then checks LinkUp domain separation, AAD, detached signatures, wrong key/signature rejection and tamper rejection. This does not constitute an external audit of the assembled protocol.
 
 The original framing review remains in PR #6. In the Agent branch, protection against duplicate delivery and clock-free monotonic epoch checks are exercised before any network transport. [Framing review](https://github.com/SDAkshevskij/Linkup/blob/49ba1c99f25fe7b206f72f96b7149af5227dc2cd/DIFFERENTIAL_REVIEW_REPORT.md)
+
+TDD ran the Android instrumentation compilation before `SecureRecords` existed and reproduced the missing adapter. The test APK packages the same `secure_wire_v1.properties` used by the Linux oracle. The Android emulator invocation `adb shell am instrument -w -e class io.linkup.app.security.SecureRecordsTest io.linkup.app.test/androidx.test.runner.AndroidJUnitRunner` returned `OK (1 test)`. `zipalign -c -P 16 4` passed on the debug APK. `readelf -lW` showed 16 KiB-aligned load segments for both native libraries on AArch64 and x86_64.

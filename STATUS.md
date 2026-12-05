@@ -1,4 +1,4 @@
-# Agent feature handoff — 2026-12-05
+# Agent feature handoff — 2026-12-06
 
 PR #9 uses branch `feature/p0-agent` with main `f1e0bf2` merged in `98198c8`. Android tasks run through OpenPhoneUse over LinkUp's existing SIWC transport. This checkpoint connects profile-scoped SQLite memory and `recall`, the device clock, one-task local Activity summaries and read-only calendar access. The full A0–A6 release gate remains open. [Donor versions, licenses and patches](THIRD_PARTY.md) · [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md) · [PR #9 checks](https://github.com/SDAkshevskij/Linkup/pull/9/checks)
 
@@ -8,7 +8,7 @@ Android's OpenRing library now supports manually created and model-drafted local
 
 Gradle 8.13 `:app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest :phoneuse-engine:testDebugUnitTest :openring-runtime:testDebugUnitTest` passed with 271 JVM checks in the two donor modules and 0 lint errors. On API 36, `adb shell am instrument -w -e class io.linkup.app.AgentWorkflowUiTest,io.linkup.app.agent.WorkflowLibraryTest,io.linkup.app.WorkflowScheduledTest,io.linkup.app.AgentUiTest#checksAndroidLaunchPolicyForUnprivilegedPrivateVirtualDisplay io.linkup.app.test/androidx.test.runner.AndroidJUnitRunner` returned `OK (5 tests)`. The real JobScheduler job used WorkManager's reserved range. An explicitly embeddable fixture remained disallowed on the new untrusted display.
 
-S1 now reuses the PR #6 format and independent vectors on both platforms. Linux verifies trusted epoch and sender, Ed25519 and XChaCha20-Poly1305 before atomically inserting into its SQLite inbox with replay protection. The local JVM codec test, 12 Python framing/record tests and libsodium known-answer oracle passed. Remote actions still require Android native crypto, verified enrollment and keys, authenticated dispatch and S2–S5. [Wire and rollout contract](SECURITY_PROTOCOL.md)
+S1 now reuses the PR #6 format and independent vectors on both platforms. Android and Linux verify trusted epoch and sender, Ed25519 and XChaCha20-Poly1305 before atomically inserting into local SQLite inboxes with replay protection. The shared vector passed the real Android API 36 check. APK inspection verified native libraries for four ABIs, packaged license notices and 16 KiB alignment. The local JVM codec test, 12 Python framing/record tests and libsodium known-answer oracle passed. Remote actions still require verified enrollment and keys, authenticated dispatch and S2–S5. [Wire and rollout contract](SECURITY_PROTOCOL.md)
 
 Code checkpoint `062b26b` builds debug and instrumentation APKs. Local Gradle reported 256 module checks and lint with 0 errors and 10 warnings. Android test compilation fixes the instance/statically invoked display API that stopped the previous GitHub run. [Previous CI failure](https://github.com/SDAkshevskij/Linkup/actions/runs/46908065598)
 
