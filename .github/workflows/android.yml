@@ -55,6 +55,13 @@ jobs:
           javac --release 17 -d "$RUNNER_TEMP/agent-oauth" \
             "$oauth_src/ChatGptOAuth.java" "$oauth_src/ChatGptLoopback.java" tests/AgentOAuthTest.java
           java -cp "$RUNNER_TEMP/agent-oauth" io.linkup.app.agent.AgentOAuthTest
+      - name: Native Agent record framing
+        working-directory: linkup-v0.2.0
+        run: |
+          wire_src=android/app/src/main/java/io/linkup/app/security/SecureWire.java
+          mkdir -p "$RUNNER_TEMP/secure-wire"
+          javac --release 17 -d "$RUNNER_TEMP/secure-wire" "$wire_src" tests/SecureWireTest.java
+          java -cp "$RUNNER_TEMP/secure-wire" SecureWireTest tests/secure_wire_v1.properties
       - name: Set up Android SDK 35
         uses: android-actions/setup-android@v3
         with:
@@ -120,7 +127,10 @@ jobs:
       - name: Install Qt WebEngine test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-pyqt5.qtwebengine python3-pyqt5.qtwebchannel xvfb xauth libgl1-mesa-dri openbox wmctrl x11-utils xprintidle xterm
+          sudo apt-get install -y python3-pyqt5.qtwebengine python3-pyqt5.qtwebchannel python3-nacl libsodium23 xvfb xauth libgl1-mesa-dri openbox wmctrl x11-utils xprintidle xterm
+      - name: Native libsodium known-answer checks
+        working-directory: linkup-v0.2.0
+        run: /usr/bin/python3 tests/generate_secure_wire_vector.py --check
       - name: Linux agent and packaged upgrade tests
         working-directory: linkup-v0.2.0
         env:
