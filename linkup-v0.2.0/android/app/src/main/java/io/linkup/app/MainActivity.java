@@ -31,6 +31,7 @@ public class MainActivity extends Activity {
     private static final int BACKGROUND = 0xff101211;
     private static final int FILE_PICKER = 10;
     private static final int AGENT_FOLDER = 11;
+    private static final int AGENT_CALENDAR = 12;
     private final ReleaseUpdater updater = new ReleaseUpdater(this);
     private WebSession session;
     WebView web;
@@ -297,6 +298,13 @@ public class MainActivity extends Activity {
      AgentAccounts accounts = session.accounts();
      switch(action) {
          case "agentState": break;
+         case "agentMemory": case "agentMemorySave": case "agentMemoryDelete": {
+             long id=args.has("id") ? Long.parseLong(args.getString("id")) : 0;
+             if (id<0 || (action.equals("agentMemoryDelete") && id==0)) {
+                 throw new IllegalArgumentException("Не удалось определить запись.");
+             }
+             return accounts.memory(args.getString("account"),action,id,args.optString("text"));
+         }
          case "agentConnect": accounts.connect(this,args.optString("account")); break;
          case "agentSwitch": accounts.select(args.getString("account")); break;
          case "agentModels": accounts.models(); break;
@@ -304,6 +312,11 @@ public class MainActivity extends Activity {
          case "agentStop": accounts.cancel(); break;
          case "agentUsage": accounts.manageUsage(this); break;
          case "agentClearFolder": accounts.clearFolder(); break;
+         case "agentCalendarPermission":
+             runOnUiThread(() -> {
+                 if (!accounts.calendarAllowed()) requestPermissions(new String[]{Manifest.permission.READ_CALENDAR},AGENT_CALENDAR);
+             });
+             break;
          case "agentChooseFolder":
              runOnUiThread(() -> {
                  Intent picker = new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE)
@@ -314,7 +327,9 @@ public class MainActivity extends Activity {
                  }
              });
              break;
-         case "agentRun": accounts.run(args.getString("task"),args.getString("model"),args.optBoolean("allowNames")); break;
+         case "agentRun": accounts.run(args.getString("task"),args.getString("model"),
+                 args.optBoolean("allowNames"),args.optString("memoryAccount"),
+                 args.optString("activityAccount"),session.collector::agentSummary,args.optString("calendarAccount")); break;
          default: throw new IllegalArgumentException("Неизвестная операция агента");
      }
      return accounts.state();

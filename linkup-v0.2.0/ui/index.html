@@ -86,6 +86,33 @@
         </div>
         <button type="button" id="agentNames" class="source-switch" aria-pressed="false" disabled><span>Передать найденные имена</span><i aria-hidden="true"></i></button>
       </details>
+      <details id="agentMemory" class="agent-memory" hidden>
+        <summary>Память</summary>
+        <p>Записи хранятся на устройстве. С вашего согласия подходящие записи отправятся в ChatGPT для одной задачи.</p>
+        <button type="button" id="agentMemoryShare" class="source-switch" aria-pressed="false"><span>Разрешить поиск по записям в этой задаче</span><i aria-hidden="true"></i></button>
+        <p id="agentMemoryState" role="status"></p>
+        <ul id="agentMemoryEntries"></ul>
+        <button type="button" id="agentMemoryNew" class="agent-link">Добавить запись</button>
+        <form id="agentMemoryEditor" hidden>
+          <label for="agentMemoryText">Запись</label>
+          <textarea id="agentMemoryText" maxlength="300" rows="2" required></textarea>
+          <div class="agent-memory-actions">
+            <button type="submit" class="primary">Сохранить</button>
+            <button type="button" id="agentMemoryClose" class="agent-link">Отмена</button>
+          </div>
+        </form>
+      </details>
+      <details id="agentActivity" hidden>
+        <summary>Сводка активности</summary>
+        <p>ChatGPT получит длительность и число сеансов за указанный день. Названия приложений и местоположение останутся на устройстве.</p>
+        <button type="button" id="agentActivityShare" class="source-switch" aria-pressed="false"><span>Разрешить сводку для этой задачи</span><i aria-hidden="true"></i></button>
+      </details>
+      <details id="agentCalendar" hidden>
+        <summary>Календарь</summary>
+        <p>ChatGPT получит названия и время событий из видимых календарей за запрошенный период.</p>
+        <button type="button" id="agentCalendarShare" class="source-switch" aria-pressed="false"><span>Разрешить чтение в этой задаче</span><i aria-hidden="true"></i></button>
+        <p id="agentCalendarStatus" role="status">Сначала требуется разрешение Android.</p>
+      </details>
     </aside>
   </div>
 </dialog><script src="qwebchannel.js"></script><script type="module" src="app.js"></script></body></html>

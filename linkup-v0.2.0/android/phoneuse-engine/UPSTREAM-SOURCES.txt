@@ -64,6 +64,7 @@ app/src/main/java/com/phoneuse/model/ModelTypes.kt
 app/src/main/java/com/phoneuse/model/SseParser.kt
 app/src/main/java/com/phoneuse/model/WebSearch.kt
 app/src/main/java/com/phoneuse/phone/AlarmTool.kt
+app/src/main/java/com/phoneuse/phone/AndroidPersonalData.kt
 app/src/main/java/com/phoneuse/phone/CalendarTool.kt
 app/src/main/java/com/phoneuse/phone/CallLogTool.kt
 app/src/main/java/com/phoneuse/phone/CallTool.kt

@@ -40,6 +40,12 @@ export function initAgentAccount(){
     const dialog=element('agentRoom');
     const trigger=element('agentOpen');
     const account=element('agentProfile'), model=element('agentModel'), status=element('agentStatus');
+    const memory=element('agentMemory'), memoryShare=element('agentMemoryShare');
+    const activity=element('agentActivity'), activityShare=element('agentActivityShare');
+    const calendar=element('agentCalendar'), calendarShare=element('agentCalendarShare');
+    const memoryText=element('agentMemoryText'), memoryEditor=element('agentMemoryEditor');
+    const memoryEntries=element('agentMemoryEntries'), memoryState=element('agentMemoryState');
+    let activeProfile='', editing='', memoryRequest=0, calendarPermission=false;
     let timer, lastData='', phase='', loadedAccount='', requestActive=false;
     const phases={
         loading:'Открываем аккаунты на этом устройстве',
@@ -77,6 +83,24 @@ export function initAgentAccount(){
         options(account,accounts,data.active,(entry)=>entry.email||'Аккаунт ChatGPT');
         options(model,models,'',entry=>entry.label);
         const running=busy(phase);
+        const profile=data.active||'';
+        if(profile!==activeProfile||['switching','signing_out','waiting_for_browser'].includes(phase)){
+            resetMemory();
+            resetActivity();
+            resetCalendar();
+        }
+        activeProfile=profile;
+        memory.hidden=!profile;
+        memoryShare.disabled=running||!data.plan;
+        activity.hidden=!profile;
+        activityShare.disabled=running||!data.plan;
+        calendar.hidden=!profile;
+        calendarShare.disabled=running||!data.plan;
+        calendarPermission=data.calendarPermission===true;
+        element('agentCalendarStatus').hidden=calendarPermission;
+        if(!calendarPermission)calendarShare.setAttribute('aria-pressed','false');
+        element('agentMemoryNew').disabled=running;
+        memoryEditor.querySelector('button[type=submit]').disabled=running;
         for(const id of ['agentConnect','agentReconnect','agentSignOut','agentFolder','agentClearFolder']){
             element(id).disabled=running;
         }
@@ -138,13 +162,104 @@ export function initAgentAccount(){
         try{await act('agentState');}
         finally{requestActive=false;}
     }
+    function closeEditor(){
+        editing='';
+        memoryText.value='';
+        memoryEditor.hidden=true;
+        element('agentMemoryNew').hidden=false;
+    }
+    function resetMemory(){
+        memoryRequest++;
+        memory.open=false;
+        memoryEntries.replaceChildren();
+        memoryState.textContent='';
+        memoryShare.setAttribute('aria-pressed','false');
+        closeEditor();
+    }
+    function resetActivity(){
+        activity.open=false;
+        activityShare.setAttribute('aria-pressed','false');
+    }
+    function resetCalendar(){
+        calendar.open=false;
+        calendarShare.setAttribute('aria-pressed','false');
+    }
+    function edit(entry){
+        editing=entry?.id||'';
+        memoryText.value=entry?.text||'';
+        memoryEditor.hidden=false;
+        element('agentMemoryNew').hidden=true;
+        memoryText.focus();
+    }
+    function showEntries(entries){
+        memoryState.textContent=entries.length?'':'В памяти пока нет записей.';
+        memoryEntries.replaceChildren(...entries.map(entry=>{
+            const row=document.createElement('li');
+            const text=document.createElement('span');
+            text.textContent=entry.text;
+            const change=document.createElement('button');
+            change.type='button';
+            change.className='agent-link';
+            change.textContent='Изменить';
+            change.onclick=()=>edit(entry);
+            const remove=document.createElement('button');
+            remove.type='button';
+            remove.className='agent-link';
+            remove.textContent='Удалить';
+            remove.onclick=()=>{
+                if(remove.dataset.confirm==='yes'){
+                    memoryAction('agentMemoryDelete',{id:entry.id});
+                }else{
+                    remove.dataset.confirm='yes';
+                    remove.textContent='Подтвердить удаление';
+                }
+            };
+            const actions=document.createElement('div');
+            actions.className='agent-memory-actions';
+            actions.append(change,remove);
+            row.append(text,actions);
+            return row;
+        }));
+    }
+    async function memoryAction(action,args={}){
+        if(!activeProfile||busy(phase))return;
+        const request=++memoryRequest;
+        try{
+            const response=await native(action,{account:activeProfile,...args});
+            if(request!==memoryRequest||!memory.open)return;
+            if(action==='agentMemorySave')closeEditor();
+            showEntries(response.entries);
+        }catch(error){
+            if(request===memoryRequest&&memory.open)memoryState.textContent=error.message;
+        }
+    }
     trigger.hidden=false;
     trigger.onclick=()=>{
         dialog.showModal();
         poll();
         timer=setInterval(poll,650);
     };
-    dialog.addEventListener('close',()=>clearInterval(timer));
+    dialog.addEventListener('close',()=>{clearInterval(timer);resetMemory();resetActivity();resetCalendar();});
+    memory.addEventListener('toggle',()=>{
+        if(memory.open)memoryAction('agentMemory');
+        else{
+            memoryRequest++;
+            memoryEntries.replaceChildren();
+            closeEditor();
+        }
+    });
+    element('agentMemoryNew').onclick=()=>edit();
+    element('agentMemoryClose').onclick=closeEditor;
+    memoryEditor.onsubmit=event=>{
+        event.preventDefault();
+        memoryAction('agentMemorySave',editing?{id:editing,text:memoryText.value}:{text:memoryText.value});
+    };
+    memoryShare.onclick=()=>memoryShare.setAttribute('aria-pressed',String(memoryShare.getAttribute('aria-pressed')!=='true'));
+    activityShare.onclick=()=>activityShare.setAttribute('aria-pressed',String(activityShare.getAttribute('aria-pressed')!=='true'));
+    calendarShare.onclick=()=>{
+        if(!calendarPermission){act('agentCalendarPermission');return;}
+        calendarShare.setAttribute('aria-pressed',String(calendarShare.getAttribute('aria-pressed')!=='true'));
+    };
     element('agentConnect').onclick=()=>act('agentConnect');
     element('agentReconnect').onclick=()=>{loadedAccount='';act('agentConnect',{account:account.value});};
     element('agentSignOut').onclick=()=>{loadedAccount='';act('agentSignOut');};
@@ -165,7 +280,13 @@ export function initAgentAccount(){
         event.preventDefault();
         const permission=element('agentNames');
         const allowNames=permission.getAttribute('aria-pressed')==='true';
+        const memoryAccount=memoryShare.getAttribute('aria-pressed')==='true'?activeProfile:'';
+        const activityAccount=activityShare.getAttribute('aria-pressed')==='true'?activeProfile:'';
+        const calendarAccount=calendarPermission&&calendarShare.getAttribute('aria-pressed')==='true'?activeProfile:'';
         permission.setAttribute('aria-pressed','false');
-        act('agentRun',{task:element('agentPrompt').value,model:model.value,allowNames});
+        memoryShare.setAttribute('aria-pressed','false');
+        activityShare.setAttribute('aria-pressed','false');
+        calendarShare.setAttribute('aria-pressed','false');
+        act('agentRun',{task:element('agentPrompt').value,model:model.value,allowNames,memoryAccount,activityAccount,calendarAccount});
     };
 }

@@ -114,7 +114,11 @@ object Overlaps {
  * [그대로 저장] asks the model to call again with confirmed=true; that call saves only when the conversation's
  * latest event card ([priorCards], from earlier replies) shows the same event.
  */
-class CalendarTool(private val source: CalendarSource, private val priorCards: suspend () -> List<CardSpec>) {
+class CalendarTool(
+    private val source: CalendarSource,
+    private val forTaskSharing: Boolean = false,
+    private val priorCards: suspend () -> List<CardSpec>,
+) {
     fun list(from: String, to: String): PhoneReply {
         val start = parseIso(from) ?: return PhoneReply.Failed("from은 ISO 날짜·시간이어야 해요 ($from)")
         val endRaw = parseIso(to) ?: return PhoneReply.Failed("to는 ISO 날짜·시간이어야 해요 ($to)")
@@ -134,21 +138,26 @@ class CalendarTool(private val source: CalendarSource, private val priorCards: s
                 for (ev in events.take(MAX_EVENTS)) {
                     add(
                         buildJsonObject {
-                            put("id", ev.id)
+                            if (!forTaskSharing) put("id", ev.id)
                             put("title", ev.title)
                             // All-day: dates, the end being the last day (as calendar_add takes it).
                             put("start", iso(ev.start, ev.allDay))
                             put("end", if (ev.allDay) iso(ev.end.minusDays(1).coerceAtLeast(ev.start), true) else ev.end.toString())
-                            ev.location?.takeIf { it.isNotBlank() }?.let { put("location", it) }
+                            if (!forTaskSharing) ev.location?.takeIf { it.isNotBlank() }?.let { put("location", it) }
                             if (ev.allDay) put("all_day", true)
                         },
                     )
                 }
-            }.toString() + if (events.size > MAX_EVENTS) "\n(외 ${events.size - MAX_EVENTS}개 — 범위를 좁혀 다시 보세요)" else "",
+            }.toString() + when {
+                events.size <= MAX_EVENTS -> ""
+                forTaskSharing -> "\nMore events are available. Narrow the date range."
+                else -> "\n(외 ${events.size - MAX_EVENTS}개 — 범위를 좁혀 다시 보세요)"
+            },
         )
     }
 
     suspend fun add(draft: EventDraft, confirmed: Boolean): PhoneReply {
+        if (forTaskSharing) return PhoneReply.Failed("Calendar changes are unavailable.")
         val ev = EventPreview.normalize(draft).getOrElse { return PhoneReply.Failed(it.message ?: "invalid event") }
         if (confirmed) return save(draft, ev)
         if (!source.canRead()) return permission()

@@ -1,6 +1,8 @@
 package io.linkup.app;
 
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.app.ActivityManager;
+import android.app.UiAutomation;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
@@ -10,11 +12,14 @@ import android.graphics.PixelFormat;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.media.ImageReader;
+import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Display;
+import android.view.accessibility.AccessibilityNodeInfo;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
 import org.json.JSONArray;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -25,6 +30,110 @@ import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public class AgentUiTest {
+    @Test public void gatesCalendarThroughAndroidAndSharesItForOneTask() throws Exception {
+        var automation=InstrumentationRegistry.getInstrumentation().getUiAutomation();
+        var service=automation.getServiceInfo();
+        int originalFlags=service.flags;
+        service.flags|=AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS|AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+        automation.setServiceInfo(service);
+        try (ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
+            waitTrue(scenario,"!document.querySelector('#agentOpen').hidden");
+            js(scenario,"""
+                    window.linkupFixtureNative=window.LinkUpNative;
+                    window.calendarCalls=[];
+                    window.LinkUpNative={call(action,args){
+                        if(action==='agentRun') window.calendarCalls.push(JSON.parse(args).calendarAccount);
+                        else if(action==='agentCalendarPermission') window.linkupFixtureNative.call(action,args);
+                        else if(action!=='agentState') return window.linkupFixtureNative.call(action,args);
+                        const state=JSON.parse(window.linkupFixtureNative.call('agentState','{}')).value;
+                        return JSON.stringify({value:{...state,phase:'idle',plan:true,active:'calendar-fixture',
+                            accounts:[{id:'calendar-fixture',connected:true}],models:[{id:'fixture',label:'Fixture'}]}});
+                    }};
+                    document.querySelector('#agentOpen').click();true
+                    """);
+            waitTrue(scenario,"!document.querySelector('#agentCalendar').hidden");
+            js(scenario,"document.querySelector('#agentCalendar').open=true;true");
+            if (js(scenario,"document.querySelector('#agentCalendarStatus').hidden").equals("false")) {
+                js(scenario,"document.querySelector('#agentCalendarShare').click();true");
+                respondToPermissionPrompt(automation,"permission_deny_button");
+                waitTrue(scenario,"!document.querySelector('#agentCalendarStatus').hidden && "
+                        +"document.querySelector('#agentCalendarShare').getAttribute('aria-pressed')==='false'");
+                js(scenario,"document.querySelector('#agentCalendarShare').click();true");
+                respondToPermissionPrompt(automation,"permission_allow_button");
+            }
+            waitTrue(scenario,"document.querySelector('#agentCalendarStatus').hidden");
+            js(scenario,"""
+                    document.querySelector('#agentCalendarShare').click();
+                    document.querySelector('#agentCalendar').scrollIntoView({block:'end'});true
+                    """);
+            waitTrue(scenario,"document.querySelector('#agentCalendarShare').getAttribute('aria-pressed')==='true'");
+            MobileScreenshotTest.capture(scenario,"agent-calendar");
+            js(scenario,"""
+                    document.querySelector('#agentPrompt').value='Покажи календарь';
+                    document.querySelector('#agentRun').click();true
+                    """);
+            waitTrue(scenario,"window.calendarCalls[0]==='calendar-fixture' && "
+                    +"document.querySelector('#agentCalendarShare').getAttribute('aria-pressed')==='false'");
+            js(scenario,"document.querySelector('#agentRun').click();true");
+            waitTrue(scenario,"window.calendarCalls[1]===''");
+        } finally {
+            service.flags=originalFlags;
+            automation.setServiceInfo(service);
+        }
+    }
+
+    private void respondToPermissionPrompt(UiAutomation automation,String action) {
+        long deadline=SystemClock.elapsedRealtime()+8000;
+        while (SystemClock.elapsedRealtime()<deadline) {
+            for (var window:automation.getWindows()) {
+                AccessibilityNodeInfo root=window.getRoot();
+                if (root==null || root.getPackageName()==null || !root.getPackageName().toString().endsWith(".permissioncontroller")) continue;
+                if (clickSystemButton(root,":id/"+action)) return;
+            }
+            SystemClock.sleep(100);
+        }
+        fail("Android permission action missing: "+action);
+    }
+
+    private boolean clickSystemButton(AccessibilityNodeInfo node,String suffix) {
+        if (node==null) return false;
+        String id=node.getViewIdResourceName();
+        if (id!=null && id.endsWith(suffix)) return node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        for (int i=0;i<node.getChildCount();i++) {
+            if (clickSystemButton(node.getChild(i),suffix)) return true;
+        }
+        return false;
+    }
+
+    @Test public void opensMemoryAndRendersStoredTextWithoutMarkup() throws Exception {
+        try (ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
+            waitTrue(scenario,"!document.querySelector('#agentOpen').hidden");
+            try {
+                js(scenario,"""
+                        window.linkupFixtureNative=window.LinkUpNative;
+                        window.LinkUpNative={call(action,args){
+                            if(action==='agentState') return JSON.stringify({value:{phase:'idle',
+                                active:'local-fixture',accounts:[{id:'local-fixture'}]}});
+                            if(action==='agentMemory'&&JSON.parse(args).account==='local-fixture')
+                                return JSON.stringify({value:{entries:[{id:'1',text:'Заметка <b>тест</b>'}]}});
+                            return window.linkupFixtureNative.call(action,args);
+                        }};
+                        document.querySelector('#agentOpen').click();true
+                        """);
+                waitTrue(scenario,"!document.querySelector('#agentMemory').hidden");
+                js(scenario,"document.querySelector('#agentMemory').open=true;true");
+                waitTrue(scenario,"document.querySelector('#agentMemoryEntries li span')?.textContent"
+                        +"==='Заметка <b>тест</b>' && !document.querySelector('#agentMemoryEntries b')");
+                js(scenario,"document.querySelector('#agentMemory').scrollIntoView({block:'end'});true");
+                MobileScreenshotTest.capture(scenario,"agent-memory");
+                js(scenario,"document.querySelector('#agentMemoryEntries button').click();true");
+                waitTrue(scenario,"document.querySelector('#agentMemoryText').value==='Заметка <b>тест</b>'");
+            } finally {
+                js(scenario,"window.LinkUpNative=window.linkupFixtureNative;delete window.linkupFixtureNative;true");
+            }
+        }
+    }
+
     @Test public void showsSignedOutAgentAndKeepsTaskUnavailableAcrossRotation() throws Exception {
         try (ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
             waitTrue(scenario,"!document.querySelector('#agentOpen').hidden");

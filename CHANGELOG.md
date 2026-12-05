@@ -6,6 +6,8 @@
 - Replaced the Android task loop with OpenPhoneUse's Kotlin engine, tool executor and registry. Kept LinkUp's SIWC account and transport code. Added the donor's device status tool without a folder grant, and OpenRing workflow drafts that require review before use. [Pinned sources and test provenance](THIRD_PARTY.md)
 - Displayed workflow drafts in their execution order with readable steps. Removed raw tool data from Android debug logs and corrected the virtual-display test's call to Android's launch policy. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
 - Kept the task action visible in compact landscape. Updated Linux Activity test setup to verify X11 window mapping before real focus changes and collection.
+- Added on-device Android Agent memory per ChatGPT profile, with local editing and one-task permission to recall notes. Added the device clock and an optional daily summary of local Activity, with overlap and civil-day handling. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
+- Connected the OpenPhoneUse Android calendar reader to the Agent with system permission and one-task consent. Shared events include their titles and times. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
 
 ## Unreleased — Activity reliability and cloud containment
 

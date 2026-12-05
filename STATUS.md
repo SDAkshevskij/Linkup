@@ -1,6 +1,8 @@
-# Agent feature handoff — 2026-12-02
+# Agent feature handoff — 2026-12-05
 
-PR #9 uses branch `feature/p0-agent` with main `b668a82` merged. Android tasks now run through the imported OpenPhoneUse loop, executor and registry over LinkUp's existing SIWC and direct Responses transport. The model can ask for battery status without a folder and prepare OpenRing workflow drafts for review. [Donor versions, licenses and patches](THIRD_PARTY.md) · [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
+PR #9 uses branch `feature/p0-agent` with main `f1e0bf2` merged in `98198c8`. Android tasks run through OpenPhoneUse over LinkUp's existing SIWC transport. This checkpoint connects profile-scoped SQLite memory and `recall`, the device clock, one-task local Activity summaries and read-only calendar access. The full A0–A6 release gate remains open. [Donor versions, licenses and patches](THIRD_PARTY.md) · [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md) · [PR #9 checks](https://github.com/SDAkshevskij/Linkup/pull/9/checks)
+
+Gradle 8.13 `:app:assembleDebug :app:assembleDebugAndroidTest :app:lintDebug :app:testDebugUnitTest :phoneuse-engine:testDebugUnitTest :openring-runtime:testDebugUnitTest` passed locally. The two donor modules report 266 JVM tests. Android lint reports zero errors and six warnings. API 36 passed the local memory/Activity suite and separate Calendar Provider and permission-dialog tests. Follow the draft PR checks for the combined run and the new UI captures. [Previous exact-head CI](https://github.com/SDAkshevskij/Linkup/actions/runs/46936250814)
 
 Code checkpoint `062b26b` builds debug and instrumentation APKs. Local Gradle reported 256 module checks and lint with 0 errors and 10 warnings. Android test compilation fixes the instance/statically invoked display API that stopped the previous GitHub run. [Previous CI failure](https://github.com/SDAkshevskij/Linkup/actions/runs/46908065598)
 
