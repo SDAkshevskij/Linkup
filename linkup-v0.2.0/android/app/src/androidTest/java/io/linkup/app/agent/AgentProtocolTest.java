@@ -118,6 +118,34 @@ public class AgentProtocolTest {
         assertEquals("Battery observed",answer);
     }
 
+    @Test public void searchesRealLauncherActivitiesWithoutOpeningTheScreen() {
+        Context app=ApplicationProvider.getApplicationContext();
+        var rounds=new java.util.concurrent.atomic.AtomicInteger();
+        String answer=DonorRun.run(app,"fixture","Find the LinkUp app",request -> {
+            try {
+                var input=new JSONObject(request);
+                var tools=input.getJSONArray("tools").getJSONObject(0).getJSONArray("tools").toString();
+                assertTrue(tools.contains("\"list_apps\""));
+                assertFalse(tools.contains("\"open_app\"") || tools.contains("\"get_screen\""));
+                if (rounds.incrementAndGet()==1) {
+                    var call=new JSONObject().put("type","function_call").put("status","completed")
+                            .put("name","list_apps").put("namespace","linkup").put("call_id","apps")
+                            .put("arguments",new JSONObject().put("query",app.getPackageName()).toString());
+                    return new JSONObject().put("status","completed").put("output",new JSONArray().put(call)).toString();
+                }
+                String transcript=input.getJSONArray("input").toString();
+                assertTrue(transcript.contains("LinkUp ("+app.getPackageName()+")"));
+                return """
+                        {"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"LinkUp found"}]}]}
+                        """;
+            } catch (org.json.JSONException invalid) {
+                throw new AssertionError(invalid);
+            }
+        },step -> {},null,draft -> {},null,null,() -> true,null,true);
+        assertEquals("LinkUp found",answer);
+        assertEquals(2,rounds.get());
+    }
+
     private static BufferedReader reader(String data) {return new BufferedReader(new StringReader(data));}
 
     private static String sign(KeyPair key,JSONObject claims) throws Exception {

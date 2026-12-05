@@ -43,7 +43,7 @@ public class AgentUiTest {
                     window.linkupFixtureNative=window.LinkUpNative;
                     window.calendarCalls=[];
                     window.LinkUpNative={call(action,args){
-                        if(action==='agentRun') window.calendarCalls.push(JSON.parse(args).calendarAccount);
+                        if(action==='agentRun') window.calendarCalls.push(JSON.parse(args));
                         else if(action==='agentCalendarPermission') window.linkupFixtureNative.call(action,args);
                         else if(action!=='agentState') return window.linkupFixtureNative.call(action,args);
                         const state=JSON.parse(window.linkupFixtureNative.call('agentState','{}')).value;
@@ -70,13 +70,22 @@ public class AgentUiTest {
             waitTrue(scenario,"document.querySelector('#agentCalendarShare').getAttribute('aria-pressed')==='true'");
             MobileScreenshotTest.capture(scenario,"agent-calendar");
             js(scenario,"""
+                    document.querySelector('#agentApps').open=true;
+                    document.querySelector('#agentAppsShare').click();
+                    document.querySelector('#agentApps').scrollIntoView({block:'end'});true
+                    """);
+            waitTrue(scenario,"document.querySelector('#agentAppsShare').getAttribute('aria-pressed')==='true'");
+            MobileScreenshotTest.capture(scenario,"agent-apps");
+            js(scenario,"""
                     document.querySelector('#agentPrompt').value='Покажи календарь';
                     document.querySelector('#agentRun').click();true
                     """);
-            waitTrue(scenario,"window.calendarCalls[0]==='calendar-fixture' && "
-                    +"document.querySelector('#agentCalendarShare').getAttribute('aria-pressed')==='false'");
+            waitTrue(scenario,"window.calendarCalls[0]?.calendarAccount==='calendar-fixture' && "
+                    +"window.calendarCalls[0]?.appsAccount==='calendar-fixture' && "
+                    +"document.querySelector('#agentCalendarShare').getAttribute('aria-pressed')==='false' && "
+                    +"document.querySelector('#agentAppsShare').getAttribute('aria-pressed')==='false'");
             js(scenario,"document.querySelector('#agentRun').click();true");
-            waitTrue(scenario,"window.calendarCalls[1]===''");
+            waitTrue(scenario,"window.calendarCalls[1]?.calendarAccount==='' && window.calendarCalls[1]?.appsAccount===''");
         } finally {
             service.flags=originalFlags;
             automation.setServiceInfo(service);

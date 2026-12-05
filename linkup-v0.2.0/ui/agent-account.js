@@ -52,6 +52,7 @@ export function initAgentAccount(){
     const memory=element('agentMemory'), memoryShare=element('agentMemoryShare');
     const activity=element('agentActivity'), activityShare=element('agentActivityShare');
     const calendar=element('agentCalendar'), calendarShare=element('agentCalendarShare');
+    const apps=element('agentApps'), appsShare=element('agentAppsShare');
     const memoryText=element('agentMemoryText'), memoryEditor=element('agentMemoryEditor');
     const memoryEntries=element('agentMemoryEntries'), memoryState=element('agentMemoryState');
     const workflows=initWorkflowLibrary(element,native,renderSteps,data=>{
@@ -103,6 +104,7 @@ export function initAgentAccount(){
             resetMemory();
             resetActivity();
             resetCalendar();
+            resetApps();
         }
         activeProfile=profile;
         workflows.sync(profile,running,data.task?.draft);
@@ -115,6 +117,8 @@ export function initAgentAccount(){
         calendarPermission=data.calendarPermission===true;
         element('agentCalendarStatus').hidden=calendarPermission;
         if(!calendarPermission)calendarShare.setAttribute('aria-pressed','false');
+        apps.hidden=!profile;
+        appsShare.disabled=running||!data.plan;
         element('agentMemoryNew').disabled=running;
         memoryEditor.querySelector('button[type=submit]').disabled=running;
         for(const id of ['agentConnect','agentReconnect','agentSignOut','agentFolder','agentClearFolder']){
@@ -200,6 +204,10 @@ export function initAgentAccount(){
         calendar.open=false;
         calendarShare.setAttribute('aria-pressed','false');
     }
+    function resetApps(){
+        apps.open=false;
+        appsShare.setAttribute('aria-pressed','false');
+    }
     function edit(entry){
         editing=entry?.id||'';
         memoryText.value=entry?.text||'';
@@ -255,7 +263,7 @@ export function initAgentAccount(){
         poll();
         timer=setInterval(poll,650);
     };
-    dialog.addEventListener('close',()=>{clearInterval(timer);resetMemory();resetActivity();resetCalendar();workflows.close();});
+    dialog.addEventListener('close',()=>{clearInterval(timer);resetMemory();resetActivity();resetCalendar();resetApps();workflows.close();});
     memory.addEventListener('toggle',()=>{
         if(memory.open)memoryAction('agentMemory');
         else{
@@ -276,6 +284,7 @@ export function initAgentAccount(){
         if(!calendarPermission){act('agentCalendarPermission');return;}
         calendarShare.setAttribute('aria-pressed',String(calendarShare.getAttribute('aria-pressed')!=='true'));
     };
+    appsShare.onclick=()=>appsShare.setAttribute('aria-pressed',String(appsShare.getAttribute('aria-pressed')!=='true'));
     element('agentConnect').onclick=()=>act('agentConnect');
     element('agentReconnect').onclick=()=>{loadedAccount='';act('agentConnect',{account:account.value});};
     element('agentSignOut').onclick=()=>{loadedAccount='';act('agentSignOut');};
@@ -299,10 +308,12 @@ export function initAgentAccount(){
         const memoryAccount=memoryShare.getAttribute('aria-pressed')==='true'?activeProfile:'';
         const activityAccount=activityShare.getAttribute('aria-pressed')==='true'?activeProfile:'';
         const calendarAccount=calendarPermission&&calendarShare.getAttribute('aria-pressed')==='true'?activeProfile:'';
+        const appsAccount=appsShare.getAttribute('aria-pressed')==='true'?activeProfile:'';
         permission.setAttribute('aria-pressed','false');
         memoryShare.setAttribute('aria-pressed','false');
         activityShare.setAttribute('aria-pressed','false');
         calendarShare.setAttribute('aria-pressed','false');
-        act('agentRun',{task:element('agentPrompt').value,model:model.value,allowNames,memoryAccount,activityAccount,calendarAccount});
+        appsShare.setAttribute('aria-pressed','false');
+        act('agentRun',{task:element('agentPrompt').value,model:model.value,allowNames,memoryAccount,activityAccount,calendarAccount,appsAccount});
     };
 }

@@ -332,7 +332,8 @@ public class MainActivity extends Activity {
              break;
          case "agentRun": accounts.run(args.getString("task"),args.getString("model"),
                  args.optBoolean("allowNames"),args.optString("memoryAccount"),
-                 args.optString("activityAccount"),session.collector::agentSummary,args.optString("calendarAccount")); break;
+                 args.optString("activityAccount"),session.collector::agentSummary,
+                 args.optString("calendarAccount"),args.optString("appsAccount")); break;
          default: throw new IllegalArgumentException("Неизвестная операция агента");
      }
      return accounts.state();

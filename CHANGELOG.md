@@ -10,6 +10,8 @@
 - Connected the OpenPhoneUse Android calendar reader to the Agent with system permission and one-task consent. Shared events include their titles and times. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
 - Added a profile-scoped Android workflow library using OpenRing. Approved versions run offline, support bounded conditions and repeats, and can schedule safe reads of the local device and Activity. Editing a workflow requires fresh approval and clears its schedule. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
 - Connected the draft S1 record format to native Android and Linux authentication and transactional SQLite inboxes. Verified shared framing vectors, tamper rejection and replay protection for synthetic records. [Wire contract](SECURITY_PROTOCOL.md)
+- Aligned Android application, libraries and build pipelines on Java 21 for the native crypto dependency. The minimum Android SDK remains 29.
+- Added one-task permission to search launchable Android apps by label or package ID through the donor registry. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
 
 ## Unreleased — Activity reliability and cloud containment
 

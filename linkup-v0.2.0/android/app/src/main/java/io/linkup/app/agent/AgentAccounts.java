@@ -326,7 +326,7 @@ public final class AgentAccounts implements AutoCloseable {
     }
 
     public void run(String prompt, String model, boolean allowNames, String memoryProfile,
-                    String activityProfile, DonorRun.DayActivity activity, String calendarProfile) {
+                    String activityProfile, DonorRun.DayActivity activity, String calendarProfile, String appsProfile) {
         if (prompt.trim().isEmpty() || prompt.length()>8000 || !model.matches("[0-9A-Za-z._:-]{1,160}")) {
             throw new IllegalArgumentException("Проверьте задачу и модель.");
         }
@@ -338,9 +338,11 @@ public final class AgentAccounts implements AutoCloseable {
             if (account == null || !hasPlan(account)) throw new Failure("Сначала подключите план ChatGPT.");
             String profileId=account.getString("client");
             boolean shareCalendar=!calendarProfile.isEmpty();
+            boolean shareApps=!appsProfile.isEmpty();
             if ((!memoryProfile.isEmpty() && !memoryProfile.equals(profileId))
                     || (!activityProfile.isEmpty() && !activityProfile.equals(profileId))
-                    || (shareCalendar && !calendarProfile.equals(profileId))) {
+                    || (shareCalendar && !calendarProfile.equals(profileId))
+                    || (shareApps && !appsProfile.equals(profileId))) {
                 throw new Failure("Заново подтвердите доступ к данным для текущего аккаунта.");
             }
             if (shareCalendar && !calendarAllowed()) throw new Failure("Разрешение Android на чтение календаря отозвано.");
@@ -357,7 +359,7 @@ public final class AgentAccounts implements AutoCloseable {
             try (ProfileMemory memory=memoryProfile.isEmpty() ? null : new ProfileMemory(context,memoryProfile)) {
                 runTask(op,prompt,model,usable.getString("access"),allowedFolder,memory,
                         activityProfile.isEmpty() ? null : activity,
-                        shareCalendar ? () -> isCurrent(op) && calendarAllowed() : null);
+                        shareCalendar ? () -> isCurrent(op) && calendarAllowed() : null,shareApps);
             }
             synchronized (this) {
                 if (isCurrent(op)) phase = "completed";
@@ -366,7 +368,8 @@ public final class AgentAccounts implements AutoCloseable {
     }
 
     private void runTask(Operation op,String prompt,String model,String access,Uri folder,
-                         ProfileMemory memory,DonorRun.DayActivity activity,DonorRun.TaskGrant calendarGrant) throws Exception {
+                         ProfileMemory memory,DonorRun.DayActivity activity,DonorRun.TaskGrant calendarGrant,
+                         boolean shareApps) throws Exception {
         JSONArray trace = new JSONArray();
         report(op,new JSONObject().put("actions",trace));
         long deadline=System.nanoTime()+TimeUnit.MINUTES.toNanos(2);
@@ -403,7 +406,7 @@ public final class AgentAccounts implements AutoCloseable {
                 } catch (Exception rejected) {
                     throw new IllegalStateException("File observation unavailable");
                 }
-            }, draft::set,memory,activity,() -> isCurrent(op),calendarGrant);
+            }, draft::set,memory,activity,() -> isCurrent(op),calendarGrant,shareApps);
         } catch (IllegalStateException failed) {
             if (failure.get()!=null) throw failure.get();
             throw new Failure("Не удалось завершить задачу. Уточните цель или повторите попытку.");

@@ -2,6 +2,7 @@ package io.linkup.engine
 
 import com.phoneuse.agent.BatteryProvider
 import com.phoneuse.agent.BatteryStatus
+import com.phoneuse.agent.AppInfo
 import com.phoneuse.memory.InMemoryMemoryStore
 import com.phoneuse.memory.MemoryKind
 import com.phoneuse.memory.NewMemory
@@ -15,6 +16,27 @@ import org.junit.Test
 import java.time.LocalDateTime
 
 class DonorIntegrationTest {
+    @Test fun searchesApprovedAppLabelsWithoutAdvertisingScreenOrLaunch() {
+        var rounds = 0
+        var catalogueReads = 0
+        val answer = DonorRun.runWithBattery(BatteryProvider { null }, "fixture", "Find a calendar app", { raw ->
+            val request = Json.parseToJsonElement(raw).jsonObject
+            val tools = request["tools"].toString()
+            assertTrue(tools.contains("list_apps"))
+            assertFalse(tools.contains("open_app") || tools.contains("get_screen"))
+            if (++rounds == 1) call("list_apps", "apps-1", """{"query":"calendar"}""") else {
+                assertTrue(request["input"].toString().contains("Calendar fixture"))
+                assertFalse(request["input"].toString().contains("Unrelated fixture"))
+                """{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"App found"}]}]}"""
+            }
+        }, {}, apps = DonorRun.AppCatalog {
+            catalogueReads++
+            listOf(AppInfo("io.linkup.calendar", "Calendar fixture"),AppInfo("io.linkup.unrelated", "Unrelated fixture"))
+        }, mayReadPrivateData = { true })
+        assertEquals("App found", answer)
+        assertEquals(1, catalogueReads)
+    }
+
     @Test fun calendarRequiresTheTaskGrantAndNeverAdvertisesWrite() {
         var permission = true
         var requests = 0
@@ -118,7 +140,7 @@ class DonorIntegrationTest {
             val offered = tools.map { it.jsonObject["name"]!!.jsonPrimitive.content }
             assertTrue("update_plan" in offered && "battery_status" in offered)
             assertFalse("find_files" in offered || "tap" in offered || "recall" in offered
-                || "activity_day_summary" in offered || "calendar_list" in offered)
+                || "activity_day_summary" in offered || "calendar_list" in offered || "list_apps" in offered)
             when (++requests) {
                 1 -> call("battery_status", "fixture-1")
                 2 -> {

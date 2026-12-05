@@ -948,11 +948,19 @@ class ToolExecutor(
     // ---- non-step tools -----------------------------------------------------------------------
 
     private suspend fun listApps(query: String?): ToolResult {
+        if (publishedToolsOnly && query != null && query.length > 128) return error("app query is too long")
         val apps = device.installedApps().filter {
             query.isNullOrBlank() || it.label.contains(query, ignoreCase = true) ||
                 it.packageName.contains(query, ignoreCase = true)
         }
-        return ToolResult(apps.joinToString("\n") { "${it.label} (${it.packageName})" }, null, null, null)
+        if (!publishedToolsOnly) return ToolResult(apps.joinToString("\n") { "${it.label} (${it.packageName})" }, null, null, null)
+        val matches = apps.take(60).joinToString("\n") { "${it.label} (${it.packageName})" }
+        val output = when {
+            apps.isEmpty() -> "No matching launchable apps."
+            apps.size > 60 -> "$matches\nMore apps match. Narrow the query."
+            else -> matches
+        }
+        return ToolResult(output, null, null, null)
     }
 
     private suspend fun screenshotTool(): ToolResult {
