@@ -53,13 +53,15 @@ export function initAgentAccount(){
     const activity=element('agentActivity'), activityShare=element('agentActivityShare');
     const calendar=element('agentCalendar'), calendarShare=element('agentCalendarShare');
     const apps=element('agentApps'), appsShare=element('agentAppsShare');
+    const launchApproval=element('agentLaunchApproval'), launchAccept=element('agentLaunchAccept'), launchDecline=element('agentLaunchDecline');
+    const launchObserve=element('agentLaunchObserve');
     const memoryText=element('agentMemoryText'), memoryEditor=element('agentMemoryEditor');
     const memoryEntries=element('agentMemoryEntries'), memoryState=element('agentMemoryState');
     const workflows=initWorkflowLibrary(element,native,renderSteps,data=>{
         render(data);
         status.scrollIntoView({block:'nearest'});
     });
-    let activeProfile='', editing='', memoryRequest=0, calendarPermission=false;
+    let activeProfile='', editing='', memoryRequest=0, calendarPermission=false, launchId='';
     let timer, lastData='', phase='', loadedAccount='', requestActive=false;
     const phases={
         loading:'Открываем аккаунты на этом устройстве',
@@ -119,6 +121,7 @@ export function initAgentAccount(){
         if(!calendarPermission)calendarShare.setAttribute('aria-pressed','false');
         apps.hidden=!profile;
         appsShare.disabled=running||!data.plan;
+        element('agentScreenSettings').hidden=running||!data.screenSupported||data.screenAccess;
         element('agentMemoryNew').disabled=running;
         memoryEditor.querySelector('button[type=submit]').disabled=running;
         for(const id of ['agentConnect','agentReconnect','agentSignOut','agentFolder','agentClearFolder']){
@@ -135,7 +138,22 @@ export function initAgentAccount(){
         element('agentClearFolder').hidden=!data.folder;
         element('agentNames').disabled=!data.folder||running;
         if(!data.folder)element('agentNames').setAttribute('aria-pressed','false');
-        status.textContent=phases[phase]||(phase==='idle'?(data.plan?'Используется план ChatGPT':'Подключите план ChatGPT, чтобы выбрать модель.'):phase);
+        const approval=data.launchApproval;
+        launchApproval.hidden=!approval;
+        launchObserve.hidden=!data.screenAccess;
+        if(launchObserve.hidden)launchObserve.setAttribute('aria-pressed','false');
+        if(launchId!==(approval?.id||'')){
+            launchId=approval?.id||'';
+            launchAccept.disabled=false;
+            launchDecline.disabled=false;
+            launchObserve.disabled=false;
+            launchObserve.setAttribute('aria-pressed','false');
+            element('agentLaunchTarget').textContent=approval?.label||'';
+            element('agentLaunchPackage').textContent=approval?.package||'';
+            if(approval)launchApproval.scrollIntoView({block:'nearest'});
+        }
+        status.textContent=approval?'Ждём подтверждения':phases[phase]||
+            (phase==='idle'?(data.plan?'Используется план ChatGPT':'Подключите план ChatGPT, чтобы выбрать модель.'):phase);
         const steps=element('agentSteps'), trace=data.task?.actions||[];
         steps.replaceChildren(...trace.map(entry=>{
             const step=document.createElement('li');
@@ -297,6 +315,18 @@ export function initAgentAccount(){
     element('agentFolder').onclick=()=>act('agentChooseFolder');
     element('agentClearFolder').onclick=()=>act('agentClearFolder');
     element('agentStop').onclick=()=>act('agentStop');
+    element('agentScreenSettings').onclick=()=>act('agentScreenSettings');
+    launchObserve.onclick=()=>launchObserve.setAttribute('aria-pressed',String(launchObserve.getAttribute('aria-pressed')!=='true'));
+    function answerLaunch(approve){
+        if(!launchId)return;
+        const observe=approve&&!launchObserve.hidden&&launchObserve.getAttribute('aria-pressed')==='true';
+        launchAccept.disabled=true;
+        launchDecline.disabled=true;
+        launchObserve.disabled=true;
+        act('agentAnswerLaunch',{id:launchId,approve,observe});
+    }
+    launchAccept.onclick=()=>answerLaunch(true);
+    launchDecline.onclick=()=>answerLaunch(false);
     element('agentNames').onclick=event=>{
         const button=event.currentTarget;
         button.setAttribute('aria-pressed',String(button.getAttribute('aria-pressed')!=='true'));

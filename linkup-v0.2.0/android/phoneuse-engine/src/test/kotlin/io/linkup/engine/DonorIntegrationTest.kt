@@ -16,6 +16,31 @@ import org.junit.Test
 import java.time.LocalDateTime
 
 class DonorIntegrationTest {
+    @Test fun refusesUnrecognizedLaunchFieldsAndDeliversTheUsersDecision() {
+        var rounds = 0
+        var requests = 0
+        val answer = DonorRun.runWithBattery(BatteryProvider { null }, "fixture", "Open settings", { raw ->
+            val request = Json.parseToJsonElement(raw).jsonObject
+            when (++rounds) {
+                1 -> call("request_open_app", "bad-launch", """{"package":"com.android.settings","uri":"test:"}""")
+                2 -> {
+                    assertTrue(request["input"].toString().contains("app launch unavailable"))
+                    call("request_open_app", "valid-launch", """{"package":"com.android.settings"}""")
+                }
+                else -> {
+                    assertTrue(request["input"].toString().contains("declined"))
+                    """{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Declined"}]}]}"""
+                }
+            }
+        }, {}, mayReadPrivateData = { true }, launchApp = DonorRun.AppLauncher { id ->
+            assertEquals("com.android.settings", id)
+            requests++
+            "declined"
+        })
+        assertEquals(1, requests)
+        assertEquals("Declined", answer)
+    }
+
     @Test fun searchesApprovedAppLabelsWithoutAdvertisingScreenOrLaunch() {
         var rounds = 0
         var catalogueReads = 0

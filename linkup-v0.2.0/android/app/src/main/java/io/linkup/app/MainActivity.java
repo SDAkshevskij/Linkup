@@ -313,6 +313,10 @@ public class MainActivity extends Activity {
          case "agentModels": accounts.models(); break;
          case "agentSignOut": accounts.signOut(); break;
          case "agentStop": accounts.cancel(); break;
+         case "agentAnswerLaunch": accounts.answerLaunch(this,args.getString("id"),args.getBoolean("approve"),args.optBoolean("observe")); break;
+         case "agentScreenSettings":
+             runOnUiThread(() -> startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+             break;
          case "agentUsage": accounts.manageUsage(this); break;
          case "agentClearFolder": accounts.clearFolder(); break;
          case "agentCalendarPermission":

@@ -100,7 +100,7 @@ jobs:
             bash -o pipefail -c 'cd linkup-v0.2.0/android &&
             adb install app/build/outputs/apk/debug/app-debug.apk &&
             adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk &&
-            adb shell am instrument -w -e class io.linkup.app.agent.AgentProtocolTest,io.linkup.app.security.SecureRecordsTest
+            adb shell am instrument -w -e class io.linkup.app.agent.AgentProtocolTest,io.linkup.app.security.SecureRecordsTest,io.linkup.app.AgentAppObservationTest#advertisesScreenServiceOnlyWhereWindowProtectionIsAvailable
             io.linkup.app.test/androidx.test.runner.AndroidJUnitRunner | tee ../android-api29.txt &&
             tr -d "\r" < ../android-api29.txt | grep -Eq "^OK \([0-9]+ tests\)$"'
       - name: Test reports and logs

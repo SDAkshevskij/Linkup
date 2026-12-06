@@ -1,4 +1,4 @@
-# Agent feature handoff — 2026-12-06
+# Agent feature handoff — 2026-12-07
 
 PR #9 uses branch `feature/p0-agent` with main `f1e0bf2` merged in `98198c8`. Android tasks run through OpenPhoneUse over LinkUp's existing SIWC transport. This checkpoint connects profile-scoped SQLite memory and `recall`, the device clock, one-task local Activity summaries and read-only calendar access. The full A0–A6 release gate remains open. [Donor versions, licenses and patches](THIRD_PARTY.md) · [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md) · [PR #9 checks](https://github.com/SDAkshevskij/Linkup/pull/9/checks)
 
@@ -16,9 +16,13 @@ On the Java 21 build, `javap -verbose` reported class-file major 65 for MainActi
 
 `bash tools/test-android-upgrade.sh` on API 36 and JDK 21 passed all three fixture phases across code 2 → 3. Android rejected the incompatible certificate and accepted the matching test signature. Settings, session, Activity and local Transfer fixtures persisted. This exercises the branch's upgrade path with temporary PKCS12 keys. It leaves the later upgrade from the published release to v0.3.0 as a release gate.
 
-The Linux SIWC vault adapter now uses the libsecret Secret Service binding and stores one protected item per enrollment. An isolated D-Bus/GNOME Keyring exercised repeat reads, rotation and clearing across two synthetic profiles. A subprocess with an unavailable bus confirmed fail-closed storage. All three adapter tests passed. Linux's complete SIWC transport and UI remain open.
+The Linux SIWC vault adapter uses libsecret and stores one protected item per enrollment. An isolated D-Bus/GNOME Keyring exercised repeat reads, rotation and clearing across two synthetic profiles. A subprocess with an unavailable bus confirmed fail-closed storage. All three adapter tests passed. At `94046c8` both Android and Linux CI passed, including Android minimum API 29. Linux's complete SIWC transport and UI remain open. [Exact-head CI](https://github.com/SDAkshevskij/Linkup/actions/runs/47571022111)
 
-Android Agent can also search visible launcher apps under one-task consent. The actual `PackageManager` result reaches the OpenPhoneUse exchange harness without an app launch or screen read. App control remains gated by the foreground permission broker. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
+Android Agent searches the actual `PackageManager` catalog with task-scoped consent. An independent one-shot approval gates launch of the exact native component. A second opt-in on Android 14+ activates structured foreground reads via OpenPhoneUse. It binds disclosure to the originally observed window, refuses Android-protected windows, and ends access when the user stops the task. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
+
+Gradle 8.13 built the debug and test APKs with Java 21 and ran 273 module tests with no test failures. Lint reported 0 errors and 6 warnings. The five scoped launch and screen tests returned `OK (5 tests)` on API 36. APK metadata still reports `io.linkup.app`, minSdk 29 and targetSdk 35. The PR checks track GitHub Actions results and screenshot artifacts for each commit. [PR #9 checks](https://github.com/SDAkshevskij/Linkup/pull/9/checks)
+
+Next on `feature/p0-agent` in PR #9, connect donor semantic UI actions through fresh node revalidation, explicit per-action approval and native postcondition checks. Continue the independent Linux SIWC transport and local engine with the tested Linux credential vault. The remaining P0-AGENT acceptance requirements are open in TASKS.md. [PR #9](https://github.com/SDAkshevskij/Linkup/pull/9)
 
 Code checkpoint `062b26b` builds debug and instrumentation APKs. Local Gradle reported 256 module checks and lint with 0 errors and 10 warnings. Android test compilation fixes the instance/statically invoked display API that stopped the previous GitHub run. [Previous CI failure](https://github.com/SDAkshevskij/Linkup/actions/runs/46908065598)
 

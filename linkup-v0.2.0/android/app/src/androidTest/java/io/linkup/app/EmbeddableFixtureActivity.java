@@ -1,6 +1,30 @@
 package io.linkup.app;
 
 import android.app.Activity;
+import android.app.AlertDialog;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.view.WindowManager;
+import android.widget.Button;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
-/** An empty, explicitly embeddable activity in the instrumentation APK. */
-public final class EmbeddableFixtureActivity extends Activity {}
+/** An explicitly embeddable synthetic screen in the instrumentation APK. */
+public final class EmbeddableFixtureActivity extends Activity {
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        boolean secure=getIntent().getBooleanExtra("secure",false);
+        if (secure) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+        TextView text=new TextView(this);
+        text.setText(secure ? "Synthetic protected screen fixture" : "Synthetic LinkUp screen fixture");
+        Button button=new Button(this);
+        button.setText("Open fixture dialog");
+        button.setOnClickListener(clicked->new AlertDialog.Builder(this).setMessage("Different synthetic window").show());
+        LinearLayout content=new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setGravity(Gravity.CENTER);
+        content.addView(text);
+        content.addView(button);
+        setContentView(content);
+    }
+}

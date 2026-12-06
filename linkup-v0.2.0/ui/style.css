@@ -146,6 +146,10 @@
 .agent-steps{padding-left:22px}
 .agent-steps li{padding:5px 0}
 .agent-result{padding:16px;border-left:3px solid #c5f677;background:#161c17;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+.agent-approval{margin:12px 0;padding:14px;border:1px solid #789452;border-left:4px solid #c5f677;border-radius:12px;background:#1a231a}
+.agent-approval h3{margin:0 0 8px}
+.agent-approval p{margin:0;font-weight:650;overflow-wrap:anywhere}
+.agent-approval small{display:block;color:#b9cbb9;overflow-wrap:anywhere;margin:4px 0 12px}
 .agent-draft{margin-top:16px;padding:8px 14px 12px;border:1px solid #3c4b38;border-radius:12px;background:#161c17}
 .agent-draft summary{cursor:pointer;padding:12px 0;color:#d9f3c0;font-weight:650}
 .agent-draft p{margin:0 0 12px;color:#b9cbb9;font-size:.875rem}

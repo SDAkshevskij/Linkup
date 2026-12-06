@@ -13,6 +13,7 @@
 - Aligned Android application, libraries and build pipelines on Java 21 for the native crypto dependency. The minimum Android SDK remains 29.
 - Added one-task permission to search launchable Android apps by label or package ID through the donor registry. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
 - Added and verified a Linux Secret Service credential adapter for the independent SIWC client. [Current integration status](STATUS.md)
+- Added one-shot approval to open an exact Android launcher component. On Android 14 and newer, separate consent enables OpenPhoneUse to observe the approved foreground window. Android-protected windows and changed window identities stop disclosure, and a visible control lets the user end access. [Source provenance and security boundary](THIRD_PARTY.md)
 
 ## Unreleased — Activity reliability and cloud containment
 

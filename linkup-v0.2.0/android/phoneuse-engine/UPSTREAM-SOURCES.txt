@@ -103,7 +103,10 @@ app/src/main/java/com/phoneuse/screen/ScreenBusy.kt
 app/src/main/java/com/phoneuse/screen/TreeCompressor.kt
 app/src/main/java/com/phoneuse/screen/UiNode.kt
 app/src/main/java/com/phoneuse/security/SecretBox.kt
+app/src/main/java/com/phoneuse/service/AccessibilityTreeReader.kt
 app/src/main/java/com/phoneuse/service/EdgeGuard.kt
+app/src/main/java/com/phoneuse/service/NodeMatch.kt
+app/src/main/java/com/phoneuse/service/ReadBudget.kt
 app/src/main/java/com/phoneuse/understand/DigestGroups.kt
 app/src/main/java/com/phoneuse/understand/EventMerger.kt
 app/src/main/java/com/phoneuse/understand/Judgment.kt

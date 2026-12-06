@@ -57,6 +57,18 @@
       </form>
       <p class="agent-status" id="agentStatus" role="status"></p>
       <button type="button" id="agentStop" class="danger" hidden>Остановить</button>
+      <section id="agentLaunchApproval" class="agent-approval" aria-labelledby="agentLaunchHeading" hidden>
+        <h3 id="agentLaunchHeading">Открыть приложение?</h3>
+        <p id="agentLaunchTarget"></p>
+        <small id="agentLaunchPackage"></small>
+        <button type="button" class="source-switch" id="agentLaunchObserve" aria-pressed="false" hidden>
+          <span>Передать ChatGPT видимые подписи в этом приложении</span><i aria-hidden="true"></i>
+        </button>
+        <div class="agent-memory-actions">
+          <button type="button" class="primary" id="agentLaunchAccept">Открыть</button>
+          <button type="button" class="agent-link" id="agentLaunchDecline">Пропустить</button>
+        </div>
+      </section>
       <ol class="agent-steps" id="agentSteps" hidden aria-label="Действия агента"></ol>
       <pre class="agent-result" id="agentResult" hidden></pre>
       <details id="agentDraft" class="agent-draft" hidden><summary>Черновик сценария</summary>
@@ -150,8 +162,9 @@
       </details>
       <details id="agentApps" hidden>
         <summary>Приложения</summary>
-        <p>ChatGPT сможет искать установленные приложения по названию и идентификатору.</p>
+        <p>ChatGPT сможет искать установленные приложения. Запуск на основном экране потребует вашего подтверждения.</p>
         <button type="button" id="agentAppsShare" class="source-switch" aria-pressed="false"><span>Разрешить поиск приложений в этой задаче</span><i aria-hidden="true"></i></button>
+        <button type="button" id="agentScreenSettings" class="agent-link" hidden>Настроить просмотр экрана</button>
       </details>
     </aside>
   </div>

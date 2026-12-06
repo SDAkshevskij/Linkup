@@ -31,6 +31,36 @@ import static org.junit.Assert.*;
 
 @RunWith(AndroidJUnit4.class)
 public class AgentUiTest {
+    @Test public void showsAnExactLaunchDecisionAndSubmitsOnlyTheVisibleId() throws Exception {
+        try (ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
+            waitTrue(scenario,"!document.querySelector('#agentOpen').hidden");
+            try {
+                js(scenario,"""
+                        window.linkupFixtureNative=window.LinkUpNative;
+                        window.LinkUpNative={call(action,args){
+                            if(action==='agentAnswerLaunch') window.fixtureLaunchAnswer=JSON.parse(args);
+                            else if(action!=='agentState') return window.linkupFixtureNative.call(action,args);
+                            return JSON.stringify({value:{phase:'running',screenAccess:true,launchApproval:window.fixtureLaunchAnswer?null:
+                                {id:'fixture-request',label:'<b>Настройки</b>',package:'com.android.settings'}}});
+                        }};
+                        document.querySelector('#agentOpen').click();true
+                        """);
+                waitTrue(scenario,"document.querySelector('#agentLaunchTarget').textContent==='<b>Настройки</b>'"
+                        +" && !document.querySelector('#agentLaunchTarget b') && !document.querySelector('#agentLaunchApproval').hidden"
+                        +" && document.querySelector('#agentLaunchObserve').getAttribute('aria-pressed')==='false'");
+                js(scenario,"document.querySelector('#agentLaunchApproval').scrollIntoView({block:'end'});true");
+                MobileScreenshotTest.capture(scenario,"agent-launch-approval");
+                js(scenario,"document.querySelector('#agentLaunchObserve').click();true");
+                js(scenario,"document.querySelector('#agentLaunchDecline').click();true");
+                waitTrue(scenario,"window.fixtureLaunchAnswer?.id==='fixture-request'"
+                        +" && window.fixtureLaunchAnswer.approve===false && window.fixtureLaunchAnswer.observe===false"
+                        +" && document.querySelector('#agentLaunchApproval').hidden");
+            } finally {
+                js(scenario,"window.LinkUpNative=window.linkupFixtureNative;delete window.linkupFixtureNative;true");
+            }
+        }
+    }
+
     @Test public void gatesCalendarThroughAndroidAndSharesItForOneTask() throws Exception {
         var automation=InstrumentationRegistry.getInstrumentation().getUiAutomation();
         var service=automation.getServiceInfo();

@@ -13,6 +13,7 @@ import io.linkup.engine.DonorRun;
 import io.linkup.engine.ProfileMemory;
 import io.linkup.workflows.WorkflowLibrary;
 import io.linkup.app.WorkflowScheduler;
+import com.phoneuse.service.LinkUpAccessibilityService;
 
 import java.io.IOException;
 import java.time.Duration;
@@ -52,8 +53,31 @@ public final class AgentAccounts implements AutoCloseable {
     }
 
     public JSONObject state() throws Exception {
+        Operation op=running;
+        AgentAppLaunch approval=op==null ? null : op.appLaunch;
         return new JSONObject(result).put("phase",phase).put("folder",files.allowed(files.selected()))
-                .put("calendarPermission",calendarAllowed()).put("task",new JSONObject(taskReport));
+                .put("calendarPermission",calendarAllowed()).put("task",new JSONObject(taskReport))
+                .put("screenSupported",android.os.Build.VERSION.SDK_INT>=34)
+                .put("screenAccess",LinkUpAccessibilityService.available())
+                .put("launchApproval",approval!=null && approval.matches(approval.id()) ? approval.view():null);
+    }
+
+    public void answerLaunch(Activity activity,String id,boolean approve,boolean observe) {
+        activity.runOnUiThread(() -> {
+            synchronized (this) {
+                Operation op=running;
+                AgentAppLaunch launch=op==null ? null : op.appLaunch;
+                if (launch==null || !isCurrent(op) || !launch.matches(id)) return;
+                if (!approve) { launch.decline(); return; }
+                if (observe) {
+                    op.screen=LinkUpAccessibilityService.begin(launch.packageName(),() -> isCurrent(op),() -> {
+                        synchronized (this) { if (isCurrent(op)) cancel(); }
+                    });
+                    if (op.screen==null) { launch.decline(); return; }
+                }
+                if (!launch.approve(activity,id,() -> isCurrent(op))) op.closeScreen();
+            }
+        });
     }
 
     public boolean calendarAllowed() {
@@ -381,6 +405,10 @@ public final class AgentAccounts implements AutoCloseable {
                 try {
                     op.cancellation.check();
                     if (folder != null && !files.allowed(folder)) throw new IOException("Folder grant withdrawn");
+                    if (op.observedScreen) {
+                        if (op.screen==null) throw new IOException("Approved app screen is unavailable");
+                        op.screen.verifyDisclosure();
+                    }
                     String completed=ChatGptResponses.run(access,new JSONObject(request),op.cancellation,deadline).toString();
                     failure.set(null);
                     return completed;
@@ -406,12 +434,44 @@ public final class AgentAccounts implements AutoCloseable {
                 } catch (Exception rejected) {
                     throw new IllegalStateException("File observation unavailable");
                 }
-            }, draft::set,memory,activity,() -> isCurrent(op),calendarGrant,shareApps);
+            }, draft::set,memory,activity,() -> isCurrent(op),calendarGrant,shareApps,
+                    shareApps ? packageName -> requestLaunch(op,packageName) : null,
+                    shareApps && LinkUpAccessibilityService.available() ? () -> observeApp(op) : null);
         } catch (IllegalStateException failed) {
             if (failure.get()!=null) throw failure.get();
             throw new Failure("Не удалось завершить задачу. Уточните цель или повторите попытку.");
         }
         report(op,new JSONObject().put("actions",trace).put("text",answer).put("draft",draft.get()));
+    }
+
+    private String requestLaunch(Operation op,String packageName) {
+        AgentAppLaunch launch;
+        synchronized (this) {
+            if (!isCurrent(op) || op.launchCount>=3 || op.screen!=null) return "unavailable";
+            op.launchCount++;
+            try { launch=AgentAppLaunch.prepare(context,packageName); }
+            catch (IllegalArgumentException unavailable) { return "unavailable"; }
+            op.appLaunch=launch;
+        }
+        try { return launch.result(); }
+        catch (InterruptedException stopped) {
+            Thread.currentThread().interrupt();
+            return "cancelled";
+        } finally {
+            op.appLaunch=null;
+        }
+    }
+
+    private String observeApp(Operation op) {
+        var screen=op.screen;
+        if (!isCurrent(op) || screen==null) return "ERROR: no approved foreground app session";
+        try {
+            String result=screen.observe();
+            op.observedScreen=true;
+            return result;
+        } catch (IllegalStateException unavailable) {
+            return "ERROR: the approved non-secure app window is unavailable";
+        }
     }
 
     private synchronized void report(Operation op,JSONObject report) throws IOException {
@@ -590,6 +650,7 @@ public final class AgentAccounts implements AutoCloseable {
                     if (isCurrent(op)) phase = resultCode(error);
                 }
             } finally {
+                op.closeScreen();
                 synchronized (this) {
                     if (running == op) running = null;
                 }
@@ -622,6 +683,10 @@ public final class AgentAccounts implements AutoCloseable {
         final ChatGptHttp.Cancellation cancellation = new ChatGptHttp.Cancellation();
         final CancellationSignal fileCancellation = new CancellationSignal();
         volatile boolean browserFailed;
+        volatile AgentAppLaunch appLaunch;
+        volatile LinkUpAccessibilityService.AppScreenSession screen;
+        volatile boolean observedScreen;
+        int launchCount;
         private ChatGptLoopback loopback;
         private boolean stopped;
 
@@ -636,9 +701,18 @@ public final class AgentAccounts implements AutoCloseable {
         }
         synchronized void cancel() {
             stopped = true;
+            closeScreen();
+            AgentAppLaunch launch=appLaunch;
+            if (launch!=null) launch.decline();
             stopListening();
             fileCancellation.cancel();
             cancellation.cancel();
+        }
+
+        void closeScreen() {
+            var current=screen;
+            screen=null;
+            if (current!=null) current.close();
         }
     }
 }

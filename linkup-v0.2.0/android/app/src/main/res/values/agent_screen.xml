@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <bool name="agent_screen_supported">false</bool>
+    <string name="agent_screen_service_name">LinkUp · Просмотр приложения</string>
+    <string name="agent_screen_service_description">Агент читает видимые подписи выбранного приложения после вашего согласия. Кнопка на экране останавливает просмотр.</string>
+</resources>

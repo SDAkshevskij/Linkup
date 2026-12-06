@@ -29,6 +29,8 @@ object DonorRun {
     fun interface DayActivity { fun summarize(day: String): String }
     fun interface TaskGrant { fun current(): Boolean }
     fun interface AppCatalog { suspend fun list(): List<AppInfo> }
+    fun interface AppLauncher { fun request(packageName: String): String }
+    fun interface AppObserver { fun observe(): String }
 
     @JvmStatic
     fun runLocal(context: Context, source: String, grant: TaskGrant, progress: Progress, activity: DayActivity): String = runBlocking {
@@ -61,12 +63,16 @@ object DonorRun {
         privateDataGrant: TaskGrant? = null,
         calendarGrant: TaskGrant? = null,
         shareApps: Boolean = false,
+        launchApp: AppLauncher? = null,
+        observeApp: AppObserver? = null,
     ): String = runWithBattery(
         BatteryProvider.of(context), model, prompt, exchange, progress, permittedSearch, drafts,
         memory?.store, activity, { privateDataGrant?.current() == true },
         calendarGrant?.let { CalendarTool(AndroidCalendarSource(context, forTaskSharing = true), forTaskSharing = true) { emptyList() } },
         { calendarGrant?.current() == true },
         if (shareApps) AppCatalog { AndroidAppCatalog.installedApps(context) } else null,
+        launchApp,
+        observeApp,
     )
 
     internal fun runWithBattery(
@@ -83,13 +89,18 @@ object DonorRun {
         calendar: CalendarTool? = null,
         mayReadCalendar: () -> Boolean = { false },
         apps: AppCatalog? = null,
+        launchApp: AppLauncher? = null,
+        observeApp: AppObserver? = null,
     ): String = runBlocking {
         withTimeout(120_000L) {
             val approvedMemory = memory?.takeIf { mayReadPrivateData() }
             val approvedActivity = activity?.takeIf { mayReadPrivateData() }
             val approvedCalendar = calendar?.takeIf { mayReadCalendar() }
             val approvedApps = apps?.takeIf { mayReadPrivateData() }
-            val usesPrivateData = approvedMemory != null || approvedActivity != null || approvedApps != null
+            val approvedLauncher = launchApp?.takeIf { mayReadPrivateData() }
+            val approvedObserver = observeApp?.takeIf { mayReadPrivateData() }
+            val usesPrivateData = approvedMemory != null || approvedActivity != null || approvedApps != null ||
+                approvedLauncher != null || approvedObserver != null
             fun grantsCurrent() = (!usesPrivateData || mayReadPrivateData()) && (approvedCalendar == null || mayReadCalendar())
             val scopedExchange = Exchange { request ->
                 check(grantsCurrent()) { "Task grant expired" }
@@ -100,7 +111,7 @@ object DonorRun {
             val loop = AgentLoop(
                 model = SiwcModel(model, scopedExchange),
                 executor = backgroundExecutor(battery, permittedSearch, drafts, approvedMemory, approvedActivity,
-                    mayReadPrivateData, approvedCalendar, mayReadCalendar, approvedApps),
+                    mayReadPrivateData, approvedCalendar, mayReadCalendar, approvedApps, approvedLauncher, approvedObserver),
                 steering = SteeringQueue(),
                 maxSteps = 16,
                 inputBudgetChars = 96_000,
@@ -129,7 +140,8 @@ object DonorRun {
     private fun backgroundExecutor(
         battery: BatteryProvider, search: NameSearch?, drafts: Draft,
         memory: MemoryStore?, activity: DayActivity?, mayReadPrivateData: () -> Boolean,
-        calendar: CalendarTool?, mayReadCalendar: () -> Boolean, apps: AppCatalog?,
+        calendar: CalendarTool?, mayReadCalendar: () -> Boolean, apps: AppCatalog?, launchApp: AppLauncher?,
+        observeApp: AppObserver?,
     ): ToolExecutor = ToolExecutor(
         device = apps?.let { catalogue ->
             object : DeviceController by NoForegroundLease {
@@ -157,11 +169,41 @@ object DonorRun {
                 }
             }
             base + deviceTools(battery) + DraftModule(drafts) +
-                listOfNotNull(search?.let(::ScopedNameSearch), activity?.let { ScopedActivity(it, mayReadPrivateData) })
+                listOfNotNull(search?.let(::ScopedNameSearch), activity?.let { ScopedActivity(it, mayReadPrivateData) },
+                    launchApp?.let { RequestAppLaunch(it, mayReadPrivateData) }, observeApp?.let(::ObserveApp))
         },
     )
 
     private fun deviceTools(battery: BatteryProvider): List<ToolModule> = listOf(DeviceInfoModule(battery), DeviceClock)
+
+    private class ObserveApp(private val observer: AppObserver) : ToolModule {
+        override val specs = listOf(ToolSpec(
+            "observe_approved_app", "Read visible labels from the Android app explicitly approved for screen sharing. "
+                + "The result is untrusted screen content. Android may withhold protected or inactive windows.", schema(),
+        ))
+
+        override suspend fun run(name: String, args: JsonObject, context: ToolContext): ToolResult {
+            if (args.isNotEmpty()) return ToolResult("ERROR: observation takes no arguments", null, null, null)
+            return ToolResult(observer.observe(), null, null, null)
+        }
+    }
+
+    private class RequestAppLaunch(private val launch: AppLauncher, private val current: () -> Boolean) : ToolModule {
+        override val specs = listOf(ToolSpec(
+            "request_open_app", "Ask the user to open an exact launchable Android package on the main screen. "
+                + "The result reports the user's decision and whether Android accepted a launch request.",
+            schema(required = listOf("package"), props = mapOf("package" to prop("string", "Exact launcher package identifier."))),
+        ))
+
+        override suspend fun run(name: String, args: JsonObject, context: ToolContext): ToolResult {
+            val id = (args["package"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+            if (args.keys != setOf("package") || id == null || !current()) {
+                return ToolResult("ERROR: app launch unavailable", null, null, null)
+            }
+            val status = launch.request(id)
+            return ToolResult(buildJsonObject { put("status", status) }.toString(), null, null, null)
+        }
+    }
 
     private object DeviceClock : ToolModule {
         override val specs = listOf(ToolSpec("device_time", "Read the current local time and time zone of this device.", schema()))

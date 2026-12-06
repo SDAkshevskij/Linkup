@@ -1,5 +1,6 @@
 package com.phoneuse.service
 
+import android.accessibilityservice.AccessibilityService
 import android.graphics.Rect
 import android.graphics.Region
 import android.graphics.RegionIterator
@@ -14,10 +15,14 @@ import com.phoneuse.screen.ScreenSnapshot
 import com.phoneuse.screen.UiNode
 
 /** Reads the accessibility windows into the pure [UiNode] model and re-resolves nodes for actions. */
-class AccessibilityTreeReader(private val service: PhoneUseAccessibilityService) {
+class AccessibilityTreeReader(
+    private val service: AccessibilityService,
+    private val permittedWindow: Int,
+    private val permittedPackage: String,
+) {
 
     /**
-     * Reads every window but the keyboard and our own. Stops early at [deadline] (uptime ms) or after
+     * Reads the approved Android window. Stops early at [deadline] (uptime ms) or after
      * [maxNodes] nodes; the snapshot then says [ScreenSnapshot.truncated]. Each node notes whether a window
      * above covers it (see [Occlusion]).
      */
@@ -49,8 +54,10 @@ class AccessibilityTreeReader(private val service: PhoneUseAccessibilityService)
                 continue
             }
             if (w.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue
+            if (w.id != permittedWindow || w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
             val root = w.root ?: continue
             val pkg = root.packageName?.toString()
+            check(pkg == permittedPackage) { "App window changed" }
             val isApp = w.type == AccessibilityWindowInfo.TYPE_APPLICATION
             if (pkg == OWN_PACKAGE) {
                 if (isApp) ownApp = true
@@ -111,7 +118,7 @@ class AccessibilityTreeReader(private val service: PhoneUseAccessibilityService)
         return listOf(Bounds(r.left, r.top, r.right, r.bottom))
     }
 
-    @Suppress("DEPRECATION") // isChecked is deprecated only on API 36; minSdk is 30
+    @Suppress("DEPRECATION") // isChecked is deprecated only on API 36.
     private fun convert(
         n: AccessibilityNodeInfo,
         windowId: Int,
@@ -121,6 +128,8 @@ class AccessibilityTreeReader(private val service: PhoneUseAccessibilityService)
         height: Int,
         budget: ReadBudget,
     ): UiNode {
+        check(n.packageName?.toString() == permittedPackage) { "Window contains a different app" }
+        check(!n.isPassword && (Build.VERSION.SDK_INT < 34 || !n.isAccessibilityDataSensitive)) { "Protected field on screen" }
         val r = Rect()
         n.getBoundsInScreen(r)
         val bounds = Bounds(r.left, r.top, r.right, r.bottom)
@@ -153,9 +162,9 @@ class AccessibilityTreeReader(private val service: PhoneUseAccessibilityService)
             windowId = windowId,
             path = path,
             className = n.className?.toString(),
-            text = n.text?.toString(),
-            contentDescription = n.contentDescription?.toString(),
-            hint = n.hintText?.toString(),
+            text = if (n.isEditable || !visibleToUser) null else visibleText(n.text),
+            contentDescription = if (n.isEditable || !visibleToUser) null else visibleText(n.contentDescription),
+            hint = visibleText(n.hintText),
             viewId = n.viewIdResourceName,
             bounds = bounds,
             clickable = n.isClickable,
@@ -174,25 +183,25 @@ class AccessibilityTreeReader(private val service: PhoneUseAccessibilityService)
             visibleToUser = visibleToUser,
             hasRange = n.rangeInfo != null,
             uncovered = uncovered,
-            covered = covered,
+            covered = covered || !visibleToUser,
             children = children,
         )
     }
 
     /**
-     * Finds the live node for [node]: by window id + child path (the same element, even if it moved), else the
-     * deepest node of the same class and about the same size at its position (see [NodeMatch]); null if none.
+     * Finds a matching node at the exact approved window id and child path.
      */
     fun resolve(node: UiNode): AccessibilityNodeInfo? {
+        if (node.windowId != permittedWindow) return null
         val window = service.windows.firstOrNull { it.id == node.windowId } ?: return null
         val root = window.root ?: return null
+        if (root.packageName?.toString() != permittedPackage) return null
         var cur: AccessibilityNodeInfo? = root
         for (i in node.path) {
             cur = cur?.getChild(i)
             if (cur == null) break
         }
-        if (cur != null && matchesAtPath(cur, node)) return cur
-        return findByPosition(root, node, 0, MAX_SEARCH_DEPTH)?.first
+        return cur?.takeIf { it.packageName?.toString() == permittedPackage && !it.isPassword && matchesAtPath(it, node) }
     }
 
     private fun boundsOf(n: AccessibilityNodeInfo): Bounds {
@@ -211,26 +220,15 @@ class AccessibilityTreeReader(private val service: PhoneUseAccessibilityService)
             boundsOf(live),
         )
 
-    /** The deepest match under [n] and its depth; only subtrees containing the element's centre are searched. */
-    private fun findByPosition(n: AccessibilityNodeInfo, node: UiNode, depth: Int, maxDepth: Int): Pair<AccessibilityNodeInfo, Int>? {
-        val b = boundsOf(n)
-        if (!b.isEmpty && !b.containsPoint(node.bounds.centerX, node.bounds.centerY)) return null
-        var best: Pair<AccessibilityNodeInfo, Int>? =
-            if (NodeMatch.byPosition(node, n.className?.toString(), b)) n to depth else null
-        if (depth >= maxDepth) return best
-        for (i in 0 until n.childCount) {
-            val c = n.getChild(i) ?: continue
-            val found = findByPosition(c, node, depth + 1, maxDepth) ?: continue
-            if (best == null || found.second > best.second) best = found
-        }
-        return best
-    }
+    private fun visibleText(value: CharSequence?): String? = value?.toString()?.take(240)
+        ?.replace(privateNumbers, "••••")?.replace(hiddenControls, " ")
 
     companion object {
         const val OWN_PACKAGE = "com.phoneuse"
 
         /** A read stops after this many nodes (the model is shown at most a few hundred elements). */
         const val MAX_NODES = 3000
-        private const val MAX_SEARCH_DEPTH = 60
+        private val privateNumbers = Regex("(?<!\\p{Nd})\\p{Nd}(?:[ -]?\\p{Nd}){3,}")
+        private val hiddenControls = Regex("[\\p{Cc}\\p{Cf}]")
     }
 }
