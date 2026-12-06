@@ -16,6 +16,7 @@
 - Added one-shot approval to open an exact Android launcher component. On Android 14 and newer, separate consent enables OpenPhoneUse to observe the approved foreground window. Android-protected windows and changed window identities stop disclosure, and a visible control lets the user end access. [Source provenance and security boundary](THIRD_PARTY.md)
 - Added individually confirmed semantic clicks on labelled controls from the current approved Android window. The agent reports Android's actual response and whether the visible interface changed. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
 - Made the Android Activity integration test disable Wi-Fi explicitly and assert that real collection remains offline. It restores the emulator's radio settings at the end of the test. [Original CI failure](https://github.com/SDAkshevskij/Linkup/actions/runs/47707593812/job/146265605216)
+- Added individually confirmed text entry into an empty labelled control in the approved Android app. The broker verifies insertion locally and keeps existing field values out of observations. [Source provenance](THIRD_PARTY.md)
 
 ## Unreleased — Activity reliability and cloud containment
 

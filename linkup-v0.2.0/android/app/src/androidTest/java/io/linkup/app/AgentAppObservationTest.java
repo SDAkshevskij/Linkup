@@ -92,6 +92,23 @@ public class AgentAppObservationTest {
                     awaitText(automation,"Synthetic state enabled");
                     MobileScreenshotTest.capture(automation,"agent-screen-action-result",image->!showsApprovalCard(image));
                     assertEquals("stale",session.click(confirmedTarget.snapshot,confirmedTarget.element));
+                    var editable=target(session.observe(),"Fixture note");
+                    var fill=CompletableFuture.supplyAsync(()->session.enterText(editable.snapshot,editable.element,"Синтетическая заметка"));
+                    var confirmText=awaitOverlayText(automation,"Ввести текст");
+                    awaitOverlayText(automation,"Синтетическая заметка");
+                    var emptyField=findEditableByHint(automation.getRootInActiveWindow(),"Fixture note");
+                    assertNotNull("The actual editor is still present",emptyField);
+                    assertTrue("The editor is empty until approval",emptyField.isShowingHintText() ||
+                            emptyField.getText()==null || emptyField.getText().length()==0);
+                    MobileScreenshotTest.capture(automation,"agent-screen-text-approval",AgentAppObservationTest::showsApprovalCard);
+                    assertTrue(confirmText.performAction(AccessibilityNodeInfo.ACTION_CLICK));
+                    assertEquals("entered",fill.get(20,TimeUnit.SECONDS));
+                    awaitText(automation,"Синтетическая заметка");
+                    var refreshed=session.observe();
+                    assertFalse(refreshed.contains("Синтетическая заметка"));
+                    var sameField=target(refreshed,"Fixture note");
+                    assertEquals("unavailable",session.enterText(sameField.snapshot,sameField.element,"Do not replace"));
+                    awaitText(automation,"Синтетическая заметка");
                     var button=awaitText(automation,"Open fixture dialog");
                     assertTrue(button.performAction(AccessibilityNodeInfo.ACTION_CLICK));
                     awaitText(automation,"Different synthetic window");
@@ -105,12 +122,13 @@ public class AgentAppObservationTest {
                 try (var unrelated=screen("io.linkup.unapproved",consent)) {
                     assertThrows(IllegalStateException.class,unrelated::observe);
                 }
-                shell(automation,"input keyevent KEYCODE_BACK");
-                context.startActivity(new Intent(show).putExtra("secure",true));
+                context.startActivity(new Intent(show).addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK).putExtra("secure",true));
                 awaitText(automation,"Synthetic protected screen fixture");
                 try (var secured=screen(fixture.getPackageName(),consent)) {
                     assertEquals("Android withheld the approved window",assertThrows(IllegalStateException.class,secured::observe).getMessage());
                 }
+                shell(automation,"input keyevent KEYCODE_BACK");
+                awaitText(automation,"Synthetic state enabled");
                 shell(automation,"input keyevent KEYCODE_BACK");
             }
         } finally {
@@ -164,6 +182,16 @@ public class AgentAppObservationTest {
             SystemClock.sleep(120);
         }
         throw new AssertionError("The synthetic foreground did not show: "+expected);
+    }
+
+    private static AccessibilityNodeInfo findEditableByHint(AccessibilityNodeInfo node,String hint) {
+        if (node==null) return null;
+        if (node.isEditable() && node.getHintText()!=null && hint.contentEquals(node.getHintText())) return node;
+        for (int i=0;i<node.getChildCount();i++) {
+            var found=findEditableByHint(node.getChild(i),hint);
+            if (found!=null) return found;
+        }
+        return null;
     }
 
     private static AccessibilityNodeInfo awaitOverlayText(UiAutomation automation,String expected) {

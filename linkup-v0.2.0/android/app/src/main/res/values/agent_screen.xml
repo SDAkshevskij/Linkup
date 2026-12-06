@@ -2,5 +2,5 @@
 <resources>
     <bool name="agent_screen_supported">false</bool>
     <string name="agent_screen_service_name">LinkUp · Просмотр приложения</string>
-    <string name="agent_screen_service_description">Агент читает видимые подписи выбранного приложения после вашего согласия. Каждое нажатие требует отдельного подтверждения. Кнопка на экране останавливает агента.</string>
+    <string name="agent_screen_service_description">Агент читает видимые подписи выбранного приложения после вашего согласия. Нажатия и ввод текста требуют отдельного подтверждения. Кнопка на экране останавливает агента.</string>
 </resources>

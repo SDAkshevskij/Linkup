@@ -6,6 +6,7 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -26,13 +27,19 @@ public final class EmbeddableFixtureActivity extends Activity {
         Button rename=new Button(this);
         rename.setText("Rename fixture control");
         rename.setOnClickListener(clicked->toggle.setText("Renamed fixture control"));
+        EditText note=new EditText(this);
+        note.setSingleLine(true);
+        note.setHint("Fixture note");
         LinearLayout content=new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setGravity(Gravity.CENTER);
+        content.setFocusableInTouchMode(true);
         content.addView(text);
         content.addView(button);
         content.addView(toggle);
         content.addView(rename);
+        content.addView(note);
         setContentView(content);
+        content.requestFocus();
     }
 }

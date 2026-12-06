@@ -87,6 +87,13 @@ public class AgentUiTest {
             if (js(scenario,"document.querySelector('#agentCalendarStatus').hidden").equals("false")) {
                 js(scenario,"document.querySelector('#agentCalendarShare').click();true");
                 respondToPermissionPrompt(automation,"permission_deny_button");
+                long focusedBy=SystemClock.elapsedRealtime()+8000;
+                var focused=new java.util.concurrent.atomic.AtomicBoolean();
+                do {
+                    scenario.onActivity(activity->focused.set(activity.hasWindowFocus()));
+                    if (!focused.get()) SystemClock.sleep(100);
+                } while (!focused.get() && SystemClock.elapsedRealtime()<focusedBy);
+                assertTrue("The calendar permission dialog returned focus to LinkUp",focused.get());
                 waitTrue(scenario,"!document.querySelector('#agentCalendarStatus').hidden && "
                         +"document.querySelector('#agentCalendarShare').getAttribute('aria-pressed')==='false'");
                 js(scenario,"document.querySelector('#agentCalendarShare').click();true");

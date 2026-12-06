@@ -1,6 +1,5 @@
 package io.linkup.app;
 
-import android.net.ConnectivityManager;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import androidx.test.core.app.ActivityScenario;
@@ -22,18 +21,11 @@ public class ActivityIntegrationTest {
         Assume.assumeTrue(Boolean.parseBoolean(InstrumentationRegistry.getArguments().getString("requireCutout")));
         var context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         String ops="appops set io.linkup.app GET_USAGE_STATS ";
-        String airplane=shell("settings get global airplane_mode_on").trim();
-        String wifi=shell("cmd wifi status");
-        assertTrue("The emulator reports its Wi-Fi state",wifi.startsWith("Wifi is enabled")||wifi.startsWith("Wifi is disabled"));
-        try(Collector collector=new Collector(context);
+        try(EmulatorNetwork offline=EmulatorNetwork.disconnect(context);
+            Collector collector=new Collector(context);
             ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
-            shell("cmd connectivity airplane-mode enable");
-            shell("svc wifi disable");
             shell(ops+"deny");
-            var network=context.getSystemService(ConnectivityManager.class);
-            long offlineBy=SystemClock.elapsedRealtime()+15000;
-            while(network.getActiveNetwork()!=null&&SystemClock.elapsedRealtime()<offlineBy)Thread.sleep(150);
-            assertNull("The collector test is actually offline",network.getActiveNetwork());
+            offline.assertDisconnected();
             collector.erase();
             long consent=System.currentTimeMillis();
             collector.configure(new JSONObject().put("enabled",true).put("device_name","Emulator fixture"));
@@ -42,6 +34,8 @@ public class ActivityIntegrationTest {
             assertEquals(0,collector.rows(consent,System.currentTimeMillis()+1).length());
             shell(ops+"allow");
             assertTrue(collector.status().getBoolean("usageAccess"));
+            waitTrue(scenario,MobileUiTest.READY);
+            waitForForeground("io.linkup.app");
             assertTrue(shell("am start -W -a android.settings.SETTINGS").contains("Status: ok"));
             waitForForeground("com.android.settings");
             Thread.sleep(3000);
@@ -53,7 +47,7 @@ public class ActivityIntegrationTest {
                 observed=containsSettings(collector.rows(consent,System.currentTimeMillis()+1));
             }while(!observed&&SystemClock.elapsedRealtime()<deadline);
             assertTrue("The deferred job recorded an actual Settings session",observed);
-            assertNull("Activity collection stayed offline",network.getActiveNetwork());
+            offline.assertDisconnected();
             assertTrue(collector.diagnostics().getLong("last_job")>=consent);
             var zone=java.time.ZoneId.systemDefault();
             String recordedDay=java.time.Instant.ofEpochMilli(consent).atZone(zone).toLocalDate().toString();
@@ -95,8 +89,6 @@ public class ActivityIntegrationTest {
             waitTrue(scenario,"!document.querySelector('#trackPermission').hidden");
         }finally{
             shell(ops+"default");
-            if(!"1".equals(airplane))shell("cmd connectivity airplane-mode disable");
-            shell(wifi.startsWith("Wifi is enabled")?"svc wifi enable":"svc wifi disable");
             try(Collector collector=new Collector(context)){collector.erase();}
         }
     }

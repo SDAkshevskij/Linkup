@@ -5,6 +5,7 @@ import android.graphics.Rect
 import android.graphics.Region
 import android.graphics.RegionIterator
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
@@ -206,14 +207,42 @@ class AccessibilityTreeReader(
 
     /** Semantic action from OpenPhoneUse's AccessibilityDeviceController.click, scoped to the exact node. */
     fun click(node: UiNode, beforeAction: () -> Unit): Boolean {
-        val live = resolve(node) ?: return false
-        if (!live.refresh() || !live.isVisibleToUser || !live.isEnabled || !live.isClickable || live.isEditable ||
-            live.isPassword || (Build.VERSION.SDK_INT >= 34 && live.isAccessibilityDataSensitive)) return false
-        if (live.packageName?.toString() != permittedPackage || boundsOf(live) != node.bounds ||
-            live.className?.toString() != node.className || live.viewIdResourceName != node.viewId ||
+        val live = exactNode(node) ?: return false
+        if (!live.isClickable || live.isEditable ||
             live.text?.toString() != node.text || live.contentDescription?.toString() != node.contentDescription) return false
         beforeAction()
         return live.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
+    fun canEnterText(node: UiNode): Boolean = editableNode(node)?.let(::isEmptyField) == true
+
+    /** OpenPhoneUse's ACTION_SET_TEXT path with the approved field fixed before dispatch. */
+    fun enterText(node: UiNode, text: String, beforeAction: () -> Unit): Boolean {
+        val live = editableNode(node)?.takeIf(::isEmptyField) ?: return false
+        val args = Bundle().apply { putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE,text) }
+        beforeAction()
+        return live.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT,args)
+    }
+
+    fun matchesEnteredText(node: UiNode, expected: String): Boolean {
+        val live = editableNode(node) ?: return false
+        return !live.isShowingHintText && live.text?.toString() == expected
+    }
+
+    private fun isEmptyField(node: AccessibilityNodeInfo): Boolean = node.isShowingHintText || node.text.isNullOrEmpty()
+
+    private fun editableNode(node: UiNode): AccessibilityNodeInfo? = exactNode(node)?.takeIf {
+        it.isEditable && AccessibilityAction.ACTION_SET_TEXT in it.actionList && it.hintText?.toString() == node.hint
+    }
+
+    private fun exactNode(node: UiNode): AccessibilityNodeInfo? {
+        val live = resolve(node) ?: return null
+        if (!live.refresh() || !live.isVisibleToUser || !live.isEnabled || live.isPassword ||
+            (Build.VERSION.SDK_INT >= 34 && live.isAccessibilityDataSensitive)) return null
+        return live.takeIf {
+            it.packageName?.toString() == permittedPackage && boundsOf(it) == node.bounds &&
+                it.className?.toString() == node.className && it.viewIdResourceName == node.viewId
+        }
     }
 
     private fun boundsOf(n: AccessibilityNodeInfo): Bounds {

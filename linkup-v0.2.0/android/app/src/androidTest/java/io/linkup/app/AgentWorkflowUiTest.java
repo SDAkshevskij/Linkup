@@ -1,14 +1,9 @@
 package io.linkup.app;
 
 import android.content.Context;
-import android.net.ConnectivityManager;
-import android.os.ParcelFileDescriptor;
-import android.os.SystemClock;
 import androidx.test.core.app.ActivityScenario;
 import androidx.test.core.app.ApplicationProvider;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
-import androidx.test.platform.app.InstrumentationRegistry;
-import java.nio.charset.StandardCharsets;
 import java.time.ZonedDateTime;
 import java.time.temporal.ChronoUnit;
 import org.junit.Test;
@@ -22,13 +17,9 @@ import static org.junit.Assert.*;
 public class AgentWorkflowUiTest {
     @Test public void savesApprovesAndRunsWithoutChatGptOrNetwork() throws Exception {
         Context context=ApplicationProvider.getApplicationContext();
-        var connectivity=context.getSystemService(ConnectivityManager.class);
-        boolean wasOffline="1".equals(shell("settings get global airplane_mode_on").trim());
-        shell("cmd connectivity airplane-mode enable");
-        try (ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
-            long deadline=SystemClock.elapsedRealtime()+8000;
-            while (connectivity.getActiveNetwork()!=null && SystemClock.elapsedRealtime()<deadline) SystemClock.sleep(150);
-            assertNull("Offline workflow test must have no active network",connectivity.getActiveNetwork());
+        try (EmulatorNetwork offline=EmulatorNetwork.disconnect(context);
+             ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)) {
+            offline.assertDisconnected();
             waitTrue(scenario,"!document.querySelector('#agentOpen').hidden");
             js(scenario,"document.querySelector('#agentOpen').click();true");
             waitTrue(scenario,"document.querySelector('#agentConnect').textContent==='Continue with ChatGPT'"
@@ -53,19 +44,10 @@ public class AgentWorkflowUiTest {
             String result=new org.json.JSONArray("["+js(scenario,"document.querySelector('#agentResult').textContent")+"]").getString(0);
             assertTrue(result.contains(before.toOffsetDateTime().toString().replace("T","  "))
                     || result.contains(after.toOffsetDateTime().toString().replace("T","  ")));
-            assertNull(connectivity.getActiveNetwork());
+            offline.assertDisconnected();
             waitTrue(scenario,"document.querySelector('#agentWorkflowLastRun').textContent.includes(' · ')");
             js(scenario,"document.querySelector('#agentWorkflowDelete').click();document.querySelector('#agentWorkflowDelete').click();true");
             waitTrue(scenario,"!document.querySelector('#agentWorkflowEntries li')");
-        } finally {
-            if (!wasOffline) shell("cmd connectivity airplane-mode disable");
-        }
-    }
-
-    private String shell(String command) throws Exception {
-        var automation=InstrumentationRegistry.getInstrumentation().getUiAutomation();
-        try (var input=new ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))) {
-            return new String(input.readAllBytes(),StandardCharsets.UTF_8);
         }
     }
 }

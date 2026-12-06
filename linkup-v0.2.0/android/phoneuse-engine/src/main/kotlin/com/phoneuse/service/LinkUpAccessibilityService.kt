@@ -23,6 +23,7 @@ import android.widget.TextView
 import com.phoneuse.screen.CompressedScreen
 import com.phoneuse.screen.ScreenSnapshot
 import com.phoneuse.screen.TreeCompressor
+import com.phoneuse.screen.UiNode
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -169,24 +170,14 @@ class LinkUpAccessibilityService : AccessibilityService() {
         @Synchronized fun click(snapshot: String, element: Int): String = runBlocking {
             checkCurrent()
             val current = presented?.takeIf { it.id == snapshot } ?: return@runBlocking "stale"
-            val node = current.screen.elements[element]?.takeIf {
-                it.enabled && it.clickable && !it.editable && !it.covered && it.visibleToUser && it.uncovered == null
-            } ?: return@runBlocking "unavailable"
+            val node = visibleTarget(current,element)?.takeIf { it.clickable && !it.editable } ?: return@runBlocking "unavailable"
             val label = (node.text ?: node.contentDescription)?.takeIf { it.isNotBlank() && it.length <= 80 }
                 ?: return@runBlocking "unavailable"
-            if (!current.screen.text.take(11_900).lineSequence().any { it.startsWith("[$element] ") }) {
-                return@runBlocking "unavailable"
-            }
             val window = checkNotNull(observedWindow)
             checkCurrentWindow(window)
             presented = null
-            if (!confirmClick(label)) return@runBlocking "declined"
-            host.verifyWindow(window) { checkCurrentWindow(window) }
-            val stable = readTree(window)
-            check(!stable.truncated && stable.packageName == packageName) { "App window changed or is too large" }
-            val fresh = TreeCompressor.compress(stable, maxElements = 120)
-            val target = fresh.elements.values.firstOrNull { it.path == node.path }
-            if (target == null || target != node) return@runBlocking "stale"
+            if (!confirmAction(label,"Подтвердить нажатие")) return@runBlocking "declined"
+            val fresh = recheckTarget(window,node) ?: return@runBlocking "stale"
             checkCurrentWindow(window)
             if (!AccessibilityTreeReader(host, window, packageName).click(node) { checkCurrentWindow(window) }) {
                 return@runBlocking "unavailable"
@@ -203,6 +194,46 @@ class LinkUpAccessibilityService : AccessibilityService() {
             "accepted_without_visible_change"
         }
 
+        @Synchronized fun enterText(snapshot: String, element: Int, text: String): String = runBlocking {
+            checkCurrent()
+            if (text.isBlank() || text.length > 160 || text.any { it.isISOControl() || Character.getType(it) == Character.FORMAT.toInt() }) {
+                return@runBlocking "unavailable"
+            }
+            val current = presented?.takeIf { it.id == snapshot } ?: return@runBlocking "stale"
+            val node = visibleTarget(current,element)?.takeIf { it.editable } ?: return@runBlocking "unavailable"
+            val label = node.hint?.takeIf { it.isNotBlank() && it.length <= 80 } ?: return@runBlocking "unavailable"
+            val window = checkNotNull(observedWindow)
+            host.verifyWindow(window) { checkCurrentWindow(window) }
+            val reader = AccessibilityTreeReader(host,window,packageName)
+            if (!reader.canEnterText(node)) return@runBlocking "unavailable"
+            presented = null
+            if (!confirmAction(label,"Ввести текст",text)) return@runBlocking "declined"
+            if (recheckTarget(window,node) == null) return@runBlocking "stale"
+            if (!reader.enterText(node,text) { checkCurrentWindow(window) }) return@runBlocking "unavailable"
+            for (attempt in 1..3) {
+                delay(180)
+                host.verifyWindow(window) { checkCurrentWindow(window) }
+                if (reader.matchesEnteredText(node,text)) {
+                    checkCurrentWindow(window)
+                    return@runBlocking "entered"
+                }
+            }
+            "accepted_without_text_confirmation"
+        }
+
+        private fun visibleTarget(current: Presented, element: Int): UiNode? = current.screen.elements[element]?.takeIf {
+            it.enabled && !it.covered && it.visibleToUser && it.uncovered == null &&
+                current.screen.text.take(11_900).lineSequence().any { line -> line.startsWith("[$element] ") }
+        }
+
+        private suspend fun recheckTarget(window: Int, node: UiNode): CompressedScreen? {
+            host.verifyWindow(window) { checkCurrentWindow(window) }
+            val stable = readTree(window)
+            check(!stable.truncated && stable.packageName == packageName) { "App window changed or is too large" }
+            val fresh = TreeCompressor.compress(stable, maxElements = 120)
+            return fresh.takeIf { screen -> screen.elements.values.any { it.path == node.path && it == node } }
+        }
+
         private fun readTree(window: Int): ScreenSnapshot {
             val bounds = host.manager.currentWindowMetrics.bounds
             return AccessibilityTreeReader(host, window, packageName).snapshot(
@@ -211,7 +242,7 @@ class LinkUpAccessibilityService : AccessibilityService() {
             )
         }
 
-        private suspend fun confirmClick(target: String): Boolean {
+        private suspend fun confirmAction(target: String, verb: String, value: String? = null): Boolean {
             val reply = CompletableDeferred<Boolean>()
             decision = reply
             host.main.post {
@@ -231,8 +262,14 @@ class LinkUpAccessibilityService : AccessibilityService() {
                         setTextColor(Color.WHITE)
                         setPadding(inset, inset, inset, inset)
                     })
+                    if (value != null) addView(TextView(host).apply {
+                        text = value
+                        setTextColor(Color.WHITE)
+                        maxWidth = dp(240)
+                        setPadding(inset,0,inset,inset)
+                    })
                     addView(Button(host).apply {
-                        text = "Подтвердить нажатие"
+                        text = verb
                         setTextColor(Color.BLACK)
                         background = surface(0xffc5f677.toInt(),0xffc5f677.toInt())
                         setPadding(inset,0,inset,0)

@@ -16,6 +16,37 @@ import org.junit.Test
 import java.time.LocalDateTime
 
 class DonorIntegrationTest {
+    @Test fun passesOnlyTypedTextAndAnObservationReferenceToTheNativeInputBroker() {
+        val snapshot = "839c9500-dd08-4b79-9f7d-7fb305bf346d"
+        var rounds = 0
+        var entries = 0
+        val answer = DonorRun.runWithBattery(BatteryProvider { null }, "fixture", "Fill the fixture note", { raw ->
+            val request = Json.parseToJsonElement(raw).jsonObject
+            assertTrue(request["tools"].toString().contains("request_approved_text"))
+            when (++rounds) {
+                1 -> call("observe_approved_app", "read", "{}")
+                2 -> call("request_approved_text", "bad", """{"snapshot":"$snapshot","element":1,"text":12}""")
+                3 -> {
+                    assertTrue(request["input"].toString().contains("invalid app window request"))
+                    call("request_approved_text", "valid", """{"snapshot":"$snapshot","element":1,"text":"Fixture note"}""")
+                }
+                else -> {
+                    assertTrue(request["input"].toString().contains("entered"))
+                    """{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"Note filled"}]}]}"""
+                }
+            }
+        }, {}, mayReadPrivateData = { true }, observeApp = DonorRun.AppObserver { "snapshot $snapshot\n[1] Note field" },
+            enterAppText = DonorRun.AppText { reference, element, text ->
+                assertEquals(snapshot, reference)
+                assertEquals(1, element)
+                assertEquals("Fixture note", text)
+                entries++
+                "entered"
+            })
+        assertEquals(1, entries)
+        assertEquals("Note filled", answer)
+    }
+
     @Test fun requiresTheLatestObservationReferenceAndRejectsCoordinateFallback() {
         val snapshot = "839c9500-dd08-4b79-9f7d-7fb305bf346d"
         var rounds = 0
