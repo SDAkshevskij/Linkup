@@ -56,6 +56,10 @@ public class MobileScreenshotTest {
         }));
         assertTrue("WebView drew the screenshot frame", drawn.await(10, TimeUnit.SECONDS));
         UiAutomation automation = InstrumentationRegistry.getInstrumentation().getUiAutomation();
+        capture(automation,name,frameReady);
+    }
+
+    static void capture(UiAutomation automation, String name, Predicate<Bitmap> frameReady) throws Exception {
         automation.waitForIdle(500, 5000);
         Bitmap shot = null;
         long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(8);
@@ -71,6 +75,11 @@ public class MobileScreenshotTest {
             Thread.sleep(150);
         } while (System.nanoTime()<deadline);
         assertNotNull("screen capture contains the rendered layout", shot);
+        writeScreenshot(automation,shot,name);
+    }
+
+    private static void writeScreenshot(UiAutomation automation, Bitmap shot, String name) throws Exception {
+        assertNotNull("screen capture contains the rendered layout",shot);
         try {
             if (Build.VERSION.SDK_INT >= 31) {
                 // Gradle uninstalls the tested app, including its external files.

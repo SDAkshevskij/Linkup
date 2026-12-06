@@ -5,6 +5,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
@@ -15,8 +16,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import com.phoneuse.service.LinkUpAccessibilityService;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
 import org.junit.Assume;
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -37,6 +41,10 @@ public class AgentAppObservationTest {
         Assume.assumeTrue(Build.VERSION.SDK_INT>=34 && Build.PRODUCT.startsWith("sdk"));
         var instrumentation=InstrumentationRegistry.getInstrumentation();
         var automation=instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_SUPPRESS_ACCESSIBILITY_SERVICES);
+        var automationInfo=automation.getServiceInfo();
+        int automationFlags=automationInfo.flags;
+        automationInfo.flags|=android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+        automation.setServiceInfo(automationInfo);
         Context context=ApplicationProvider.getApplicationContext();
         String oldServices=shell(automation,"settings get secure enabled_accessibility_services");
         String oldEnabled=shell(automation,"settings get secure accessibility_enabled");
@@ -58,6 +66,32 @@ public class AgentAppObservationTest {
                     String observation=session.observe();
                     assertTrue(observation,observation.contains("Synthetic LinkUp screen fixture"));
                     session.verifyDisclosure();
+                    var target=target(observation,"Toggle fixture flag");
+                    assertEquals("stale",session.click("stale",target.element));
+                    var changedTarget=CompletableFuture.supplyAsync(()->session.click(target.snapshot,target.element));
+                    var oldApproval=awaitOverlayText(automation,"Подтвердить нажатие");
+                    assertTrue(awaitText(automation,"Rename fixture control").performAction(AccessibilityNodeInfo.ACTION_CLICK));
+                    awaitText(automation,"Renamed fixture control");
+                    assertTrue(oldApproval.performAction(AccessibilityNodeInfo.ACTION_CLICK));
+                    assertEquals("stale",changedTarget.get(20,TimeUnit.SECONDS));
+                    awaitText(automation,"Synthetic LinkUp screen fixture");
+
+                    var declinedTarget=target(session.observe(),"Renamed fixture control");
+                    var decline=CompletableFuture.supplyAsync(()->session.click(declinedTarget.snapshot,declinedTarget.element));
+                    assertTrue(awaitOverlayText(automation,"Пропустить").performAction(AccessibilityNodeInfo.ACTION_CLICK));
+                    assertEquals("declined",decline.get(20,TimeUnit.SECONDS));
+                    awaitText(automation,"Synthetic LinkUp screen fixture");
+
+                    var confirmedTarget=target(session.observe(),"Renamed fixture control");
+                    var request=CompletableFuture.supplyAsync(()->session.click(confirmedTarget.snapshot,confirmedTarget.element));
+                    var approve=awaitOverlayText(automation,"Подтвердить нажатие");
+                    awaitText(automation,"Synthetic LinkUp screen fixture");
+                    MobileScreenshotTest.capture(automation,"agent-screen-action-approval",AgentAppObservationTest::showsApprovalCard);
+                    assertTrue(approve.performAction(AccessibilityNodeInfo.ACTION_CLICK));
+                    assertEquals("changed",request.get(20,TimeUnit.SECONDS));
+                    awaitText(automation,"Synthetic state enabled");
+                    MobileScreenshotTest.capture(automation,"agent-screen-action-result",image->!showsApprovalCard(image));
+                    assertEquals("stale",session.click(confirmedTarget.snapshot,confirmedTarget.element));
                     var button=awaitText(automation,"Open fixture dialog");
                     assertTrue(button.performAction(AccessibilityNodeInfo.ACTION_CLICK));
                     awaitText(automation,"Different synthetic window");
@@ -82,6 +116,8 @@ public class AgentAppObservationTest {
         } finally {
             restore(automation,"enabled_accessibility_services",oldServices);
             restore(automation,"accessibility_enabled",oldEnabled);
+            automationInfo.flags=automationFlags;
+            automation.setServiceInfo(automationInfo);
         }
     }
 
@@ -97,6 +133,25 @@ public class AgentAppObservationTest {
         shell(automation,"null".equals(value) ? "settings delete secure "+key : "settings put secure "+key+" "+value);
     }
 
+    private record Target(String snapshot,int element) { }
+
+    private static boolean showsApprovalCard(Bitmap image) {
+        for (int y=0;y<image.getHeight()/2;y+=8) {
+            for (int x=image.getWidth()/2;x<image.getWidth();x+=8) {
+                if (image.getPixel(x,y)==0xff1a2417) return true;
+            }
+        }
+        return false;
+    }
+
+    private static Target target(String observation,String label) {
+        var target=Pattern.compile("(?m)^\\[(\\d+)\\] .*\""+Pattern.quote(label)+"\"").matcher(observation);
+        assertTrue("The donor snapshot must include the fixture control",target.find());
+        var version=Pattern.compile("(?m)^snapshot ([0-9a-f-]+)$").matcher(observation);
+        assertTrue(version.find());
+        return new Target(version.group(1),Integer.parseInt(target.group(1)));
+    }
+
     private static AccessibilityNodeInfo awaitText(UiAutomation automation,String expected) {
         long deadline=SystemClock.elapsedRealtime()+12_000;
         while (SystemClock.elapsedRealtime()<deadline) {
@@ -109,6 +164,22 @@ public class AgentAppObservationTest {
             SystemClock.sleep(120);
         }
         throw new AssertionError("The synthetic foreground did not show: "+expected);
+    }
+
+    private static AccessibilityNodeInfo awaitOverlayText(UiAutomation automation,String expected) {
+        long deadline=SystemClock.elapsedRealtime()+12_000;
+        while (SystemClock.elapsedRealtime()<deadline) {
+            for (var window:automation.getWindows()) {
+                if (window.getType()!=android.view.accessibility.AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
+                var root=window.getRoot();
+                if (root==null) continue;
+                for (var candidate:root.findAccessibilityNodeInfosByText(expected)) {
+                    if (candidate.getText()!=null && expected.contentEquals(candidate.getText())) return candidate;
+                }
+            }
+            SystemClock.sleep(120);
+        }
+        throw new AssertionError("Missing LinkUp approval overlay");
     }
 
     private static String shell(UiAutomation automation,String command) throws Exception {

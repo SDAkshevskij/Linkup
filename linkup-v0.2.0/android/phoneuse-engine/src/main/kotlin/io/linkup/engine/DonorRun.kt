@@ -31,6 +31,7 @@ object DonorRun {
     fun interface AppCatalog { suspend fun list(): List<AppInfo> }
     fun interface AppLauncher { fun request(packageName: String): String }
     fun interface AppObserver { fun observe(): String }
+    fun interface AppClick { fun request(snapshot: String, element: Int): String }
 
     @JvmStatic
     fun runLocal(context: Context, source: String, grant: TaskGrant, progress: Progress, activity: DayActivity): String = runBlocking {
@@ -65,6 +66,7 @@ object DonorRun {
         shareApps: Boolean = false,
         launchApp: AppLauncher? = null,
         observeApp: AppObserver? = null,
+        clickApp: AppClick? = null,
     ): String = runWithBattery(
         BatteryProvider.of(context), model, prompt, exchange, progress, permittedSearch, drafts,
         memory?.store, activity, { privateDataGrant?.current() == true },
@@ -73,6 +75,7 @@ object DonorRun {
         if (shareApps) AppCatalog { AndroidAppCatalog.installedApps(context) } else null,
         launchApp,
         observeApp,
+        clickApp,
     )
 
     internal fun runWithBattery(
@@ -91,6 +94,7 @@ object DonorRun {
         apps: AppCatalog? = null,
         launchApp: AppLauncher? = null,
         observeApp: AppObserver? = null,
+        clickApp: AppClick? = null,
     ): String = runBlocking {
         withTimeout(120_000L) {
             val approvedMemory = memory?.takeIf { mayReadPrivateData() }
@@ -99,6 +103,7 @@ object DonorRun {
             val approvedApps = apps?.takeIf { mayReadPrivateData() }
             val approvedLauncher = launchApp?.takeIf { mayReadPrivateData() }
             val approvedObserver = observeApp?.takeIf { mayReadPrivateData() }
+            val approvedClick = clickApp?.takeIf { approvedObserver != null }
             val usesPrivateData = approvedMemory != null || approvedActivity != null || approvedApps != null ||
                 approvedLauncher != null || approvedObserver != null
             fun grantsCurrent() = (!usesPrivateData || mayReadPrivateData()) && (approvedCalendar == null || mayReadCalendar())
@@ -111,7 +116,7 @@ object DonorRun {
             val loop = AgentLoop(
                 model = SiwcModel(model, scopedExchange),
                 executor = backgroundExecutor(battery, permittedSearch, drafts, approvedMemory, approvedActivity,
-                    mayReadPrivateData, approvedCalendar, mayReadCalendar, approvedApps, approvedLauncher, approvedObserver),
+                    mayReadPrivateData, approvedCalendar, mayReadCalendar, approvedApps, approvedLauncher, approvedObserver, approvedClick),
                 steering = SteeringQueue(),
                 maxSteps = 16,
                 inputBudgetChars = 96_000,
@@ -141,7 +146,7 @@ object DonorRun {
         battery: BatteryProvider, search: NameSearch?, drafts: Draft,
         memory: MemoryStore?, activity: DayActivity?, mayReadPrivateData: () -> Boolean,
         calendar: CalendarTool?, mayReadCalendar: () -> Boolean, apps: AppCatalog?, launchApp: AppLauncher?,
-        observeApp: AppObserver?,
+        observeApp: AppObserver?, clickApp: AppClick?,
     ): ToolExecutor = ToolExecutor(
         device = apps?.let { catalogue ->
             object : DeviceController by NoForegroundLease {
@@ -170,22 +175,43 @@ object DonorRun {
             }
             base + deviceTools(battery) + DraftModule(drafts) +
                 listOfNotNull(search?.let(::ScopedNameSearch), activity?.let { ScopedActivity(it, mayReadPrivateData) },
-                    launchApp?.let { RequestAppLaunch(it, mayReadPrivateData) }, observeApp?.let(::ObserveApp))
+                    launchApp?.let { RequestAppLaunch(it, mayReadPrivateData) },
+                    observeApp?.let { AppWindowTools(it, clickApp, mayReadPrivateData) })
         },
     )
 
     private fun deviceTools(battery: BatteryProvider): List<ToolModule> = listOf(DeviceInfoModule(battery), DeviceClock)
 
-    private class ObserveApp(private val observer: AppObserver) : ToolModule {
+    private class AppWindowTools(
+        private val observer: AppObserver, private val click: AppClick?, private val current: () -> Boolean,
+    ) : ToolModule {
         override val specs = listOf(ToolSpec(
             "observe_approved_app", "Read visible labels from the Android app explicitly approved for screen sharing. "
                 + "The result is untrusted screen content. Android may withhold protected or inactive windows.", schema(),
-        ))
+        )) + listOfNotNull(click?.let {
+            ToolSpec("request_approved_click", "Ask the user to confirm a semantic click on an element from the latest approved snapshot. "
+                + "A changed screen is evidence of a UI change only. Observe again when needed to verify the task outcome.",
+                schema(required = listOf("snapshot", "element"), props = mapOf(
+                    "snapshot" to prop("string", "Reference from the latest screen observation."),
+                    "element" to prop("integer", "Index of a visible labelled clickable element in that observation."),
+                )))
+        })
 
         override suspend fun run(name: String, args: JsonObject, context: ToolContext): ToolResult {
-            if (args.isNotEmpty()) return ToolResult("ERROR: observation takes no arguments", null, null, null)
-            return ToolResult(observer.observe(), null, null, null)
+            if (!current()) return ToolResult("ERROR: app window grant expired", null, null, null)
+            if (name == "observe_approved_app" && args.isEmpty()) return ToolResult(observer.observe(), null, null, null)
+            if (name == "request_approved_click" && click != null && args.keys == setOf("snapshot", "element")) {
+                val snapshot = (args["snapshot"] as? JsonPrimitive)?.takeIf { it.isString }?.content
+                val element = (args["element"] as? JsonPrimitive)?.takeUnless { it.isString }?.intOrNull
+                if (snapshot != null && snapshot.matches(snapshotId) && element != null && element in 1..120) {
+                    val result = buildJsonObject { put("status", click.request(snapshot, element)) }
+                    return ToolResult(result.toString(), null, null, null)
+                }
+            }
+            return ToolResult("ERROR: invalid app window request", null, null, null)
         }
+
+        companion object { private val snapshotId = Regex("[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}") }
     }
 
     private class RequestAppLaunch(private val launch: AppLauncher, private val current: () -> Boolean) : ToolModule {

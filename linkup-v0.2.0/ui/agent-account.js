@@ -161,6 +161,13 @@ export function initAgentAccount(){
             const description=entry.workflowStep?workflowStepLabel(entry.workflowStep):entry.description||'Действие агента';
             label.textContent=entry.requested?'Запрос агента · '+description:description;
             step.append(label);
+            if(entry.clickOutcome){
+                const note=document.createElement('small');
+                const outcomes={changed:'Интерфейс изменился.',declined:'Подтверждение не получено.',
+                    stale:'Элемент уже изменился.',accepted_without_visible_change:'Android принял нажатие. Изменений на экране не видно.'};
+                note.textContent=outcomes[entry.clickOutcome]||'Действие или его результат недоступны.';
+                step.append(note);
+            }
             if(entry.result?.names?.length){
                 const found=document.createElement('ul');
                 for(const name of entry.result.names){

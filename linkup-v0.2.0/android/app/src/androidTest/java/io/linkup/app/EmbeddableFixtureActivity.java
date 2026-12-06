@@ -20,11 +20,19 @@ public final class EmbeddableFixtureActivity extends Activity {
         Button button=new Button(this);
         button.setText("Open fixture dialog");
         button.setOnClickListener(clicked->new AlertDialog.Builder(this).setMessage("Different synthetic window").show());
+        Button toggle=new Button(this);
+        toggle.setText("Toggle fixture flag");
+        toggle.setOnClickListener(clicked->text.setText("Synthetic state enabled"));
+        Button rename=new Button(this);
+        rename.setText("Rename fixture control");
+        rename.setOnClickListener(clicked->toggle.setText("Renamed fixture control"));
         LinearLayout content=new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setGravity(Gravity.CENTER);
         content.addView(text);
         content.addView(button);
+        content.addView(toggle);
+        content.addView(rename);
         setContentView(content);
     }
 }

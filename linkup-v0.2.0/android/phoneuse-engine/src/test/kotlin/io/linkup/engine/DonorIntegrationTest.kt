@@ -16,6 +16,39 @@ import org.junit.Test
 import java.time.LocalDateTime
 
 class DonorIntegrationTest {
+    @Test fun requiresTheLatestObservationReferenceAndRejectsCoordinateFallback() {
+        val snapshot = "839c9500-dd08-4b79-9f7d-7fb305bf346d"
+        var rounds = 0
+        var clicks = 0
+        val answer = DonorRun.runWithBattery(BatteryProvider { null }, "fixture", "Change the fixture option", { raw ->
+            val request = Json.parseToJsonElement(raw).jsonObject
+            assertTrue(request["tools"].toString().contains("request_approved_click"))
+            when (++rounds) {
+                1 -> call("observe_approved_app", "read", "{}")
+                2 -> {
+                    assertTrue(request["input"].toString().contains(snapshot))
+                    call("request_approved_click", "bad", """{"snapshot":"$snapshot","element":1,"x":10}""")
+                }
+                3 -> {
+                    assertTrue(request["input"].toString().contains("invalid app window request"))
+                    call("request_approved_click", "approved", """{"snapshot":"$snapshot","element":1}""")
+                }
+                else -> {
+                    assertTrue(request["input"].toString().contains("changed"))
+                    """{"status":"completed","output":[{"type":"message","content":[{"type":"output_text","text":"The screen changed"}]}]}"""
+                }
+            }
+        }, {}, mayReadPrivateData = { true }, observeApp = DonorRun.AppObserver { "snapshot $snapshot\n[1] Toggle" },
+            clickApp = DonorRun.AppClick { reference, element ->
+                assertEquals(snapshot, reference)
+                assertEquals(1, element)
+                clicks++
+                "changed"
+            })
+        assertEquals(1, clicks)
+        assertEquals("The screen changed", answer)
+    }
+
     @Test fun refusesUnrecognizedLaunchFieldsAndDeliversTheUsersDecision() {
         var rounds = 0
         var requests = 0

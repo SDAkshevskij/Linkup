@@ -204,6 +204,18 @@ class AccessibilityTreeReader(
         return cur?.takeIf { it.packageName?.toString() == permittedPackage && !it.isPassword && matchesAtPath(it, node) }
     }
 
+    /** Semantic action from OpenPhoneUse's AccessibilityDeviceController.click, scoped to the exact node. */
+    fun click(node: UiNode, beforeAction: () -> Unit): Boolean {
+        val live = resolve(node) ?: return false
+        if (!live.refresh() || !live.isVisibleToUser || !live.isEnabled || !live.isClickable || live.isEditable ||
+            live.isPassword || (Build.VERSION.SDK_INT >= 34 && live.isAccessibilityDataSensitive)) return false
+        if (live.packageName?.toString() != permittedPackage || boundsOf(live) != node.bounds ||
+            live.className?.toString() != node.className || live.viewIdResourceName != node.viewId ||
+            live.text?.toString() != node.text || live.contentDescription?.toString() != node.contentDescription) return false
+        beforeAction()
+        return live.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+    }
+
     private fun boundsOf(n: AccessibilityNodeInfo): Bounds {
         val r = Rect()
         n.getBoundsInScreen(r)

@@ -399,6 +399,7 @@ public final class AgentAccounts implements AutoCloseable {
         long deadline=System.nanoTime()+TimeUnit.MINUTES.toNanos(2);
         var failure=new java.util.concurrent.atomic.AtomicReference<Exception>();
         var draft=new java.util.concurrent.atomic.AtomicReference<String>();
+        boolean windowTools=shareApps && LinkUpAccessibilityService.available();
         String answer;
         try {
             answer=DonorRun.run(context,model,prompt,request -> {
@@ -436,7 +437,8 @@ public final class AgentAccounts implements AutoCloseable {
                 }
             }, draft::set,memory,activity,() -> isCurrent(op),calendarGrant,shareApps,
                     shareApps ? packageName -> requestLaunch(op,packageName) : null,
-                    shareApps && LinkUpAccessibilityService.available() ? () -> observeApp(op) : null);
+                    windowTools ? () -> observeApp(op) : null,
+                    windowTools ? (snapshot,element) -> clickApp(op,snapshot,element,trace) : null);
         } catch (IllegalStateException failed) {
             if (failure.get()!=null) throw failure.get();
             throw new Failure("Не удалось завершить задачу. Уточните цель или повторите попытку.");
@@ -471,6 +473,21 @@ public final class AgentAccounts implements AutoCloseable {
             return result;
         } catch (IllegalStateException unavailable) {
             return "ERROR: the approved non-secure app window is unavailable";
+        }
+    }
+
+    private String clickApp(Operation op,String snapshot,int element,JSONArray trace) {
+        var screen=op.screen;
+        if (!isCurrent(op) || screen==null) return "unavailable";
+        String outcome;
+        try { outcome=screen.click(snapshot,element); }
+        catch (IllegalStateException unavailable) { outcome="window_unavailable"; }
+        try {
+            trace.put(new JSONObject().put("description","Нажатие в разрешённом приложении").put("clickOutcome",outcome));
+            report(op,new JSONObject().put("actions",trace));
+            return outcome;
+        } catch (Exception cancelled) {
+            throw new java.util.concurrent.CancellationException("Agent task cancelled");
         }
     }
 

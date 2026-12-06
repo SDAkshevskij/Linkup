@@ -23,12 +23,15 @@ public class ActivityIntegrationTest {
         var context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         String ops="appops set io.linkup.app GET_USAGE_STATS ";
         String airplane=shell("settings get global airplane_mode_on").trim();
-        shell("cmd connectivity airplane-mode enable");
-        shell(ops+"deny");
+        String wifi=shell("cmd wifi status");
+        assertTrue("The emulator reports its Wi-Fi state",wifi.startsWith("Wifi is enabled")||wifi.startsWith("Wifi is disabled"));
         try(Collector collector=new Collector(context);
             ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            shell("cmd connectivity airplane-mode enable");
+            shell("svc wifi disable");
+            shell(ops+"deny");
             var network=context.getSystemService(ConnectivityManager.class);
-            long offlineBy=SystemClock.elapsedRealtime()+8000;
+            long offlineBy=SystemClock.elapsedRealtime()+15000;
             while(network.getActiveNetwork()!=null&&SystemClock.elapsedRealtime()<offlineBy)Thread.sleep(150);
             assertNull("The collector test is actually offline",network.getActiveNetwork());
             collector.erase();
@@ -50,6 +53,7 @@ public class ActivityIntegrationTest {
                 observed=containsSettings(collector.rows(consent,System.currentTimeMillis()+1));
             }while(!observed&&SystemClock.elapsedRealtime()<deadline);
             assertTrue("The deferred job recorded an actual Settings session",observed);
+            assertNull("Activity collection stayed offline",network.getActiveNetwork());
             assertTrue(collector.diagnostics().getLong("last_job")>=consent);
             var zone=java.time.ZoneId.systemDefault();
             String recordedDay=java.time.Instant.ofEpochMilli(consent).atZone(zone).toLocalDate().toString();
@@ -92,6 +96,7 @@ public class ActivityIntegrationTest {
         }finally{
             shell(ops+"default");
             if(!"1".equals(airplane))shell("cmd connectivity airplane-mode disable");
+            shell(wifi.startsWith("Wifi is enabled")?"svc wifi enable":"svc wifi disable");
             try(Collector collector=new Collector(context)){collector.erase();}
         }
     }

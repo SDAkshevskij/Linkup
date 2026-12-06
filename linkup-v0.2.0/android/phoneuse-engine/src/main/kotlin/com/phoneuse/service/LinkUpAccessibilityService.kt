@@ -6,6 +6,7 @@ import android.app.KeyguardManager
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -17,11 +18,17 @@ import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityWindowInfo
 import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.TextView
+import com.phoneuse.screen.CompressedScreen
+import com.phoneuse.screen.ScreenSnapshot
 import com.phoneuse.screen.TreeCompressor
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.function.BooleanSupplier
 import kotlin.coroutines.resume
@@ -106,24 +113,37 @@ class LinkUpAccessibilityService : AccessibilityService() {
     ) : AutoCloseable {
         private val closed = AtomicBoolean(false)
         private val expiry = Runnable { stop() }
-        private var indicator: Button? = null
+        private var indicator: LinearLayout? = null
         private var observedWindow: Int? = null
+        private var presented: Presented? = null
+        @Volatile private var decision: CompletableDeferred<Boolean>? = null
+
+        private data class Presented(val id: String, val screen: CompressedScreen)
 
         internal fun displayIndicator() {
-            val button = Button(host).apply {
-                text = "Остановить просмотр"
-                setTextColor(Color.BLACK)
-                setBackgroundColor(0xffc5f677.toInt())
+            val stop = Button(host).apply {
+                text = "Остановить агента"
+                setTextColor(0xffffb1a9.toInt())
+                background = surface(0xff352520.toInt(),0xff835048.toInt())
+                setPadding(dp(12),0,dp(12),0)
                 setOnClickListener { stop() }
+            }
+            val controls = LinearLayout(host).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(stop)
             }
             val overlay = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
                 PixelFormat.TRANSLUCENT,
-            ).apply { gravity = Gravity.TOP or Gravity.END }
-            host.manager.addView(button, overlay)
-            indicator = button
+            ).apply {
+                gravity = Gravity.TOP or Gravity.END
+                x = dp(8)
+                y = dp(8)
+            }
+            host.manager.addView(controls, overlay)
+            indicator = controls
             host.main.postDelayed(expiry, 120_000L)
         }
 
@@ -134,17 +154,113 @@ class LinkUpAccessibilityService : AccessibilityService() {
             check(observedWindow == null || observedWindow == window) { "App window changed" }
             host.verifyWindow(window) { checkCurrentWindow(window) }
             checkCurrentWindow(window)
-            val bounds = host.manager.currentWindowMetrics.bounds
-            val screenshot = AccessibilityTreeReader(host, window, packageName).snapshot(
-                bounds.width(), bounds.height(), host.resources.displayMetrics.density,
-                deadline = SystemClock.uptimeMillis() + 850, maxNodes = 500,
-            )
+            val screenshot = readTree(window)
             check(!screenshot.truncated && screenshot.packageName == packageName) { "App window changed or is too large" }
             host.verifyWindow(window) { checkCurrentWindow(window) }
             checkCurrentWindow(window)
-            val observation = TreeCompressor.compress(screenshot).text.take(12_000)
+            val screen = TreeCompressor.compress(screenshot, maxElements = 120)
+            val id = UUID.randomUUID().toString()
+            val observation = "snapshot $id\n${screen.text}".take(12_000)
             observedWindow = window
+            presented = Presented(id, screen)
             observation
+        }
+
+        @Synchronized fun click(snapshot: String, element: Int): String = runBlocking {
+            checkCurrent()
+            val current = presented?.takeIf { it.id == snapshot } ?: return@runBlocking "stale"
+            val node = current.screen.elements[element]?.takeIf {
+                it.enabled && it.clickable && !it.editable && !it.covered && it.visibleToUser && it.uncovered == null
+            } ?: return@runBlocking "unavailable"
+            val label = (node.text ?: node.contentDescription)?.takeIf { it.isNotBlank() && it.length <= 80 }
+                ?: return@runBlocking "unavailable"
+            if (!current.screen.text.take(11_900).lineSequence().any { it.startsWith("[$element] ") }) {
+                return@runBlocking "unavailable"
+            }
+            val window = checkNotNull(observedWindow)
+            checkCurrentWindow(window)
+            presented = null
+            if (!confirmClick(label)) return@runBlocking "declined"
+            host.verifyWindow(window) { checkCurrentWindow(window) }
+            val stable = readTree(window)
+            check(!stable.truncated && stable.packageName == packageName) { "App window changed or is too large" }
+            val fresh = TreeCompressor.compress(stable, maxElements = 120)
+            val target = fresh.elements.values.firstOrNull { it.path == node.path }
+            if (target == null || target != node) return@runBlocking "stale"
+            checkCurrentWindow(window)
+            if (!AccessibilityTreeReader(host, window, packageName).click(node) { checkCurrentWindow(window) }) {
+                return@runBlocking "unavailable"
+            }
+            for (attempt in 1..3) {
+                delay(180)
+                checkCurrentWindow(window)
+                host.verifyWindow(window) { checkCurrentWindow(window) }
+                val changed = readTree(window)
+                checkCurrentWindow(window)
+                if (!changed.truncated && changed.packageName == packageName &&
+                    TreeCompressor.compress(changed, maxElements = 120).text != fresh.text) return@runBlocking "changed"
+            }
+            "accepted_without_visible_change"
+        }
+
+        private fun readTree(window: Int): ScreenSnapshot {
+            val bounds = host.manager.currentWindowMetrics.bounds
+            return AccessibilityTreeReader(host, window, packageName).snapshot(
+                bounds.width(), bounds.height(), host.resources.displayMetrics.density,
+                deadline = SystemClock.uptimeMillis() + 850, maxNodes = 500,
+            )
+        }
+
+        private suspend fun confirmClick(target: String): Boolean {
+            val reply = CompletableDeferred<Boolean>()
+            decision = reply
+            host.main.post {
+                val overlay = indicator
+                if (closed.get() || !granted.asBoolean || overlay == null || reply.isCompleted) {
+                    reply.complete(false)
+                    return@post
+                }
+                val prompt = LinearLayout(host).apply {
+                    orientation = LinearLayout.VERTICAL
+                    background = surface(0xff1a2417.toInt(),0xff7c9950.toInt())
+                    val inset = dp(8)
+                    setPadding(inset, inset, inset, inset)
+                    addView(TextView(host).apply {
+                        text = target
+                        maxWidth = dp(240)
+                        setTextColor(Color.WHITE)
+                        setPadding(inset, inset, inset, inset)
+                    })
+                    addView(Button(host).apply {
+                        text = "Подтвердить нажатие"
+                        setTextColor(Color.BLACK)
+                        background = surface(0xffc5f677.toInt(),0xffc5f677.toInt())
+                        setPadding(inset,0,inset,0)
+                        setOnClickListener { reply.complete(true) }
+                    })
+                    addView(Button(host).apply {
+                        text = "Пропустить"
+                        setTextColor(0xffc5f677.toInt())
+                        setBackgroundColor(Color.TRANSPARENT)
+                        setOnClickListener { reply.complete(false) }
+                    })
+                }
+                overlay.addView(prompt)
+                reply.invokeOnCompletion { host.main.post { overlay.removeView(prompt) } }
+            }
+            return try { withTimeoutOrNull(25_000) { reply.await() } == true }
+            finally {
+                reply.complete(false)
+                decision = null
+            }
+        }
+
+        private fun dp(value: Int): Int = (value * host.resources.displayMetrics.density).toInt()
+
+        private fun surface(fill: Int, stroke: Int) = GradientDrawable().apply {
+            setColor(fill)
+            setStroke(dp(1).coerceAtLeast(1),stroke)
+            cornerRadius = dp(12).toFloat()
         }
 
         @Synchronized fun verifyDisclosure() = runBlocking {
@@ -173,6 +289,7 @@ class LinkUpAccessibilityService : AccessibilityService() {
 
         private fun closeSession(): Boolean {
             if (!closed.compareAndSet(false, true)) return false
+            decision?.complete(false)
             host.main.post {
                 host.main.removeCallbacks(expiry)
                 indicator?.let { view -> runCatching { host.manager.removeView(view) } }
