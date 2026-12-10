@@ -126,6 +126,36 @@ public class AgentAppObservationTest {
                     assertThrows(IllegalStateException.class,session::verifyDisclosure);
                     assertThrows(IllegalStateException.class,session::observe);
                     shell(automation,"input keyevent KEYCODE_BACK");
+                    awaitText(automation,"Open fixture dialog");
+
+                    var declinedDialogTarget=target(session.observe(),"Open fixture dialog");
+                    var declinedDialog=CompletableFuture.supplyAsync(
+                            ()->session.click(declinedDialogTarget.snapshot,declinedDialogTarget.element));
+                    assertTrue(awaitOverlayText(automation,"Подтвердить нажатие")
+                            .performAction(AccessibilityNodeInfo.ACTION_CLICK));
+                    awaitText(automation,"Different synthetic window");
+                    awaitOverlayText(automation,"Разрешить просмотр");
+                    assertTrue(awaitOverlayText(automation,"Пропустить").performAction(AccessibilityNodeInfo.ACTION_CLICK));
+                    assertEquals("window_declined",declinedDialog.get(20,TimeUnit.SECONDS));
+                    assertThrows(IllegalStateException.class,session::verifyDisclosure);
+                    assertThrows(IllegalStateException.class,session::observe);
+                    shell(automation,"input keyevent KEYCODE_BACK");
+                    awaitText(automation,"Open fixture dialog");
+
+                    var dialogTarget=target(session.observe(),"Open fixture dialog");
+                    var openDialog=CompletableFuture.supplyAsync(()->session.click(dialogTarget.snapshot,dialogTarget.element));
+                    assertTrue(awaitOverlayText(automation,"Подтвердить нажатие")
+                            .performAction(AccessibilityNodeInfo.ACTION_CLICK));
+                    awaitText(automation,"Different synthetic window");
+                    var approveWindow=awaitOverlayText(automation,"Разрешить просмотр");
+                    MobileScreenshotTest.capture(automation,"agent-screen-window-approval",AgentAppObservationTest::showsApprovalCard);
+                    assertTrue(approveWindow.performAction(AccessibilityNodeInfo.ACTION_CLICK));
+                    assertEquals("window_approved",openDialog.get(20,TimeUnit.SECONDS));
+                    assertEquals("stale",session.click(dialogTarget.snapshot,dialogTarget.element));
+                    session.verifyDisclosure();
+                    assertTrue(session.observe().contains("Different synthetic window"));
+                    shell(automation,"input keyevent KEYCODE_BACK");
+                    awaitText(automation,"Open fixture dialog");
                     consent.set(false);
                     assertThrows(IllegalStateException.class,session::observe);
                 }

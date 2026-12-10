@@ -184,7 +184,9 @@ class LinkUpAccessibilityService : AccessibilityService() {
             }
             for (attempt in 1..3) {
                 delay(180)
-                checkCurrentWindow(window)
+                checkCurrent()
+                val nextWindow = host.foregroundWindow(packageName).id
+                if (nextWindow != window) return@runBlocking confirmNewWindow(nextWindow)
                 host.verifyWindow(window) { checkCurrentWindow(window) }
                 val changed = readTree(window)
                 checkCurrentWindow(window)
@@ -192,6 +194,17 @@ class LinkUpAccessibilityService : AccessibilityService() {
                     TreeCompressor.compress(changed, maxElements = 120).text != fresh.text) return@runBlocking "changed"
             }
             "accepted_without_visible_change"
+        }
+
+        private suspend fun confirmNewWindow(window: Int): String {
+            host.verifyWindow(window) { checkCurrentWindow(window) }
+            if (!confirmAction("Агенту нужен доступ к новому окну","Разрешить просмотр")) {
+                return "window_declined"
+            }
+            host.verifyWindow(window) { checkCurrentWindow(window) }
+            checkCurrentWindow(window)
+            observedWindow = window
+            return "window_approved"
         }
 
         @Synchronized fun enterText(snapshot: String, element: Int, text: String): String = runBlocking {

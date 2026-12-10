@@ -165,6 +165,7 @@ export function initAgentAccount(){
                 const note=document.createElement('small');
                 const outcomes={changed:'Интерфейс изменился.',declined:'Подтверждение не получено.',
                     stale:'Элемент уже изменился.',accepted_without_visible_change:'Android принял нажатие. Изменений на экране не видно.',
+                    window_approved:'Доступ к новому окну подтверждён.',window_declined:'Доступ к новому окну отклонён.',
                     entered:'Текст введён.',accepted_without_text_confirmation:'Android принял ввод. Проверить текст не удалось.'};
                 note.textContent=outcomes[entry.appActionOutcome]||'Действие или его результат недоступны.';
                 step.append(note);

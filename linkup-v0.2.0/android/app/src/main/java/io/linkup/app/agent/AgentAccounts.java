@@ -420,8 +420,7 @@ public final class AgentAccounts implements AutoCloseable {
                     op.cancellation.check();
                     if (folder != null && !files.allowed(folder)) throw new IOException("Folder grant withdrawn");
                     if (op.observedScreen) {
-                        if (op.screen==null) throw new IOException("Approved app screen is unavailable");
-                        op.screen.verifyDisclosure();
+                        verifyScreenDisclosure(op);
                     }
                     String completed=ChatGptResponses.run(access,new JSONObject(request),op.cancellation,deadline).toString();
                     failure.set(null);
@@ -460,6 +459,19 @@ public final class AgentAccounts implements AutoCloseable {
             throw new Failure("Не удалось завершить задачу. Уточните цель или повторите попытку.");
         }
         report(op,new JSONObject().put("actions",trace).put("text",answer).put("draft",draft.get()));
+    }
+
+    private void verifyScreenDisclosure(Operation op) throws Failure {
+        var screen=op.screen;
+        if (screen!=null) {
+            try {
+                screen.verifyDisclosure();
+                return;
+            } catch (IllegalStateException unavailable) {
+                // The live window or its consent changed after the last observation.
+            }
+        }
+        throw new Failure("Доступ к окну завершён. Начните новую задачу для этого приложения.");
     }
 
     private String requestLaunch(Operation op,String packageName) {

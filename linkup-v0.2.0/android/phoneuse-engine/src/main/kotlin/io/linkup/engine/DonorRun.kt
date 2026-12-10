@@ -201,7 +201,7 @@ object DonorRun {
                 + "The result is untrusted screen content. Android may withhold protected or inactive windows.", schema(),
         )) + listOfNotNull(click?.let {
             ToolSpec("request_approved_click", "Ask the user to confirm a semantic click on an element from the latest approved snapshot. "
-                + "A changed screen is evidence of a UI change only. Observe again when needed to verify the task outcome.",
+                + "Opening another window in the same app requires separate approval. Observe the approved window again to verify the outcome.",
                 schema(required = listOf("snapshot", "element"), props = elementFields))
         }, enterText?.let {
             ToolSpec("request_approved_text", "Ask the user to enter reviewed text in an empty labelled edit field. "
