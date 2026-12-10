@@ -38,8 +38,9 @@ class AccessibilityTreeReader(
     /** As above, with a [budget] that another thread may extend or stop while the read runs. */
     fun snapshot(displayWidth: Int, displayHeight: Int, density: Float, budget: ReadBudget): ScreenSnapshot {
         val windows = service.windows
-        // What each window covers, for the windows below it.
-        val covers = windows.map { w -> w.layer to (if (coversBelow(w)) regionRects(w) else emptyList()) }
+        // Android can report accessible nodes even under touchable accessibility overlays.
+        val covers = windows.map { window -> window.layer to regionRects(window) }
+        val display = Bounds(0, 0, displayWidth, displayHeight)
         val appRoots = ArrayList<UiNode>()
         val otherRoots = ArrayList<UiNode>()
         val systemIds = HashSet<Int>()
@@ -70,7 +71,7 @@ class AccessibilityTreeReader(
             }
             if (isApp && firstAppPackage == null) firstAppPackage = pkg
             val above = covers.filter { it.first > w.layer }.flatMap { it.second }
-            val node = convert(root, w.id, emptyList(), above, displayWidth, displayHeight, budget)
+            val node = convert(root, w.id, emptyList(), above, display, budget)
             // App windows first (keeping their order), then system windows such as the status bar.
             if (isApp) {
                 appRoots.add(node)
@@ -94,16 +95,6 @@ class AccessibilityTreeReader(
         )
     }
 
-    /** Windows that take the touches over the windows below them (not our overlay, which passes them through). */
-    private fun coversBelow(w: AccessibilityWindowInfo): Boolean = when (w.type) {
-        AccessibilityWindowInfo.TYPE_APPLICATION,
-        AccessibilityWindowInfo.TYPE_INPUT_METHOD,
-        AccessibilityWindowInfo.TYPE_SYSTEM,
-        AccessibilityWindowInfo.TYPE_SPLIT_SCREEN_DIVIDER,
-        -> true
-        else -> false
-    }
-
     private fun regionRects(w: AccessibilityWindowInfo): List<Bounds> {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             val region = Region()
@@ -125,8 +116,7 @@ class AccessibilityTreeReader(
         windowId: Int,
         path: List<Int>,
         above: List<Bounds>,
-        width: Int,
-        height: Int,
+        display: Bounds,
         budget: ReadBudget,
     ): UiNode {
         check(n.packageName?.toString() == permittedPackage) { "Window contains a different app" }
@@ -135,23 +125,16 @@ class AccessibilityTreeReader(
         n.getBoundsInScreen(r)
         val bounds = Bounds(r.left, r.top, r.right, r.bottom)
         val visibleToUser = n.isVisibleToUser
-        val offScreen = !bounds.isEmpty &&
-            (bounds.right <= 0 || bounds.bottom <= 0 || bounds.left >= width || bounds.top >= height)
+        val disclosed = visibleToUser && Occlusion.fullyVisible(bounds, display, above)
+        val offScreen = !bounds.isEmpty && !bounds.intersects(display)
         val children = ArrayList<UiNode>()
         // A hidden view off the screen (a pre-laid-out page, an off-screen pager tab) shows nothing below it.
         if (!(offScreen && !visibleToUser) && !budget.spent()) {
             for (i in 0 until n.childCount) {
                 if (budget.truncated) break
                 val c = n.getChild(i) ?: continue
-                children.add(convert(c, windowId, path + i, above, width, height, budget))
+                children.add(convert(c, windowId, path + i, above, display, budget))
             }
-        }
-        var uncovered: Bounds? = null
-        var covered = false
-        if (above.isNotEmpty() && !bounds.isEmpty) {
-            val shown = bounds.clippedTo(width, height)
-            val part = Occlusion.visiblePart(shown, above)
-            if (part == null) covered = true else if (part != shown) uncovered = part
         }
         // Lists offer forward / down only while there is more to see, so these say whether the list goes on.
         val acts = if (n.isScrollable) n.actionList else emptyList()
@@ -163,9 +146,9 @@ class AccessibilityTreeReader(
             windowId = windowId,
             path = path,
             className = n.className?.toString(),
-            text = if (n.isEditable || !visibleToUser) null else visibleText(n.text),
-            contentDescription = if (n.isEditable || !visibleToUser) null else visibleText(n.contentDescription),
-            hint = visibleText(n.hintText),
+            text = if (disclosed && !n.isEditable) visibleText(n.text) else null,
+            contentDescription = if (disclosed && !n.isEditable) visibleText(n.contentDescription) else null,
+            hint = if (disclosed) visibleText(n.hintText) else null,
             viewId = n.viewIdResourceName,
             bounds = bounds,
             clickable = n.isClickable,
@@ -183,8 +166,7 @@ class AccessibilityTreeReader(
             horizontal = (left || right) && !(up || down),
             visibleToUser = visibleToUser,
             hasRange = n.rangeInfo != null,
-            uncovered = uncovered,
-            covered = covered || !visibleToUser,
+            covered = !disclosed,
             children = children,
         )
     }

@@ -1,4 +1,4 @@
-# Agent feature handoff — 2026-12-07
+# Agent feature handoff — 2026-12-10
 
 PR #9 uses branch `feature/p0-agent` with main `f1e0bf2` merged in `98198c8`. Android tasks run through OpenPhoneUse over LinkUp's existing SIWC transport. This checkpoint connects profile-scoped SQLite memory and `recall`, the device clock, one-task local Activity summaries and read-only calendar access. The full A0–A6 release gate remains open. [Donor versions, licenses and patches](THIRD_PARTY.md) · [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md) · [PR #9 checks](https://github.com/SDAkshevskij/Linkup/pull/9/checks)
 
@@ -35,6 +35,10 @@ CI for `5c7dc29` confirmed Linux and the Activity offline regression. Android ex
 Android's Agent can also request one reviewed line of input into an empty labelled field in its current approved window. OpenPhoneUse's native text action runs only after separate consent. The app verifies the result locally, rejects changes to a populated field and keeps entered field values out of the model's observations. The live-account and complete release gates remain open. [Android handoff](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
 
 Gradle 8.13 and Java 21 built both debug APKs and ran 275 donor and integration JVM tests without failures. Lint reported 0 errors and 6 warnings. API 36 returned `OK (8 tests)` covering real offline Activity and workflow execution, the calendar permission dialog, launcher approval, protected-window refusal, semantic click and confirmed text input. The test recorded the same Wi-Fi state before and afterward. The approved text prompt was checked visually. [CI for the PR](https://github.com/SDAkshevskij/Linkup/pull/9/checks)
+
+GitHub Actions passed Android and Linux for `774621b`. The Android job completed the API 35 mobile and disposable-signature upgrade suites, then reported `OK (7 tests)` on API 29. Its diagnostics include the actual click approval, outcome and text-entry screens. The feature branch already contains current main `f1e0bf2`. [Exact run](https://github.com/SDAkshevskij/Linkup/actions/runs/47711687119) · [Android diagnostics](https://github.com/SDAkshevskij/Linkup/actions/runs/47711687119/artifacts/16013639322)
+
+The occlusion checkpoint adds a full-rectangle privacy gate to Android observation. Gradle 8.13 `:app:assembleDebug :app:assembleDebugAndroidTest :app:testDebugUnitTest :phoneuse-engine:testDebugUnitTest :openring-runtime:testDebugUnitTest :app:lintDebug` completed on Java 21. The 276 module tests passed and lint reported 0 errors and 6 warnings. The native regression for full and partial occlusion is pending on this checkpoint. The local disposable API 36 emulator remained offline in ADB during cold boot. The API 35 run for the checkpoint also gates this claim. [PR checks](https://github.com/SDAkshevskij/Linkup/pull/9/checks)
 
 Code checkpoint `062b26b` builds debug and instrumentation APKs. Local Gradle reported 256 module checks and lint with 0 errors and 10 warnings. Android test compilation fixes the instance/statically invoked display API that stopped the previous GitHub run. [Previous CI failure](https://github.com/SDAkshevskij/Linkup/actions/runs/46908065598)
 

@@ -6,6 +6,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.Rect;
 import android.os.Build;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
@@ -62,9 +63,17 @@ public class AgentAppObservationTest {
             try (ActivityScenario<MainActivity> ignored=ActivityScenario.launch(MainActivity.class)) {
                 context.startActivity(show);
                 awaitText(automation,"Synthetic LinkUp screen fixture");
+                Rect markerBounds=bounds(awaitText(automation,"Overlay marker"));
+                Rect partialBounds=bounds(awaitText(automation,"Partial marker"));
                 try (var session=screen(fixture.getPackageName(),consent)) {
+                    Rect overlayBounds=bounds(awaitOverlayText(automation,"Остановить агента"));
+                    assertTrue("The stop control physically covers the marker",overlayBounds.contains(markerBounds));
+                    assertTrue("The second marker is only partly covered",Rect.intersects(overlayBounds,partialBounds)
+                            && !overlayBounds.contains(partialBounds));
                     String observation=session.observe();
                     assertTrue(observation,observation.contains("Synthetic LinkUp screen fixture"));
+                    assertFalse("Labels under the Android Accessibility overlay are withheld",observation.contains("Overlay marker"));
+                    assertFalse("Partly covered labels are withheld too",observation.contains("Partial marker"));
                     session.verifyDisclosure();
                     var target=target(observation,"Toggle fixture flag");
                     assertEquals("stale",session.click("stale",target.element));
@@ -149,6 +158,12 @@ public class AgentAppObservationTest {
 
     private static void restore(UiAutomation automation,String key,String value) throws Exception {
         shell(automation,"null".equals(value) ? "settings delete secure "+key : "settings put secure "+key+" "+value);
+    }
+
+    private static Rect bounds(AccessibilityNodeInfo node) {
+        Rect bounds=new Rect();
+        node.getBoundsInScreen(bounds);
+        return bounds;
     }
 
     private record Target(String snapshot,int element) { }

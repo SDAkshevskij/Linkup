@@ -6,6 +6,10 @@ package com.phoneuse.screen
  * tapped in its uncovered part, or not at all.
  */
 object Occlusion {
+    /** A screen label may be shared only when its whole bounds are visible. */
+    fun fullyVisible(node: Bounds, display: Bounds, above: List<Bounds>): Boolean =
+        !node.isEmpty && display.contains(node) && above.none(node::intersects)
+
     /**
      * The part of [b] outside every rectangle of [above], or null when nothing usable remains. A rectangle that
      * spans the element's whole width (or height) cuts it from that side; any other overlap leaves the element as

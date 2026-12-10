@@ -7,6 +7,7 @@ import android.view.Gravity;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -14,6 +15,7 @@ import android.widget.TextView;
 public final class EmbeddableFixtureActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (getActionBar()!=null) getActionBar().hide();
         boolean secure=getIntent().getBooleanExtra("secure",false);
         if (secure) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
         TextView text=new TextView(this);
@@ -39,7 +41,22 @@ public final class EmbeddableFixtureActivity extends Activity {
         content.addView(toggle);
         content.addView(rename);
         content.addView(note);
-        setContentView(content);
+        FrameLayout screen=new FrameLayout(this);
+        screen.addView(content);
+        addOverlayMarker(screen,"Overlay marker",104,14);
+        addOverlayMarker(screen,"Partial marker",192,42);
+        setContentView(screen);
         content.requestFocus();
+    }
+
+    private void addOverlayMarker(FrameLayout screen,String value,int width,int top) {
+        TextView marker=new TextView(this);
+        marker.setText(value);
+        marker.setSingleLine(true);
+        float density=getResources().getDisplayMetrics().density;
+        var markerParams=new FrameLayout.LayoutParams((int)(width*density),(int)(24*density),Gravity.TOP|Gravity.END);
+        markerParams.topMargin=(int)(top*density);
+        markerParams.rightMargin=(int)(14*density);
+        screen.addView(marker,markerParams);
     }
 }
