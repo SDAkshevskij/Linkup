@@ -61,14 +61,16 @@ public class AgentAppObservationTest {
             Intent show=new Intent(fixture,EmbeddableFixtureActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             var consent=new AtomicBoolean(true);
             try (ActivityScenario<MainActivity> ignored=ActivityScenario.launch(MainActivity.class)) {
-                context.startActivity(show);
-                awaitText(automation,"Synthetic LinkUp screen fixture");
-                Rect markerBounds=bounds(awaitText(automation,"Overlay marker"));
-                Rect partialBounds=bounds(awaitText(automation,"Partial marker"));
                 try (var session=screen(fixture.getPackageName(),consent)) {
                     Rect overlayBounds=bounds(awaitOverlayText(automation,"Остановить агента"));
-                    assertTrue("The stop control physically covers the marker",overlayBounds.contains(markerBounds));
-                    assertTrue("The second marker is only partly covered",Rect.intersects(overlayBounds,partialBounds)
+                    context.startActivity(new Intent(show).putExtra("stop_bounds",overlayBounds));
+                    awaitText(automation,"Synthetic LinkUp screen fixture");
+                    Rect markerBounds=bounds(awaitText(automation,"Overlay marker"));
+                    Rect partialBounds=bounds(awaitText(automation,"Partial marker"));
+                    overlayBounds=bounds(awaitOverlayText(automation,"Остановить агента"));
+                    assertTrue("Stop control "+overlayBounds+" covers "+markerBounds,overlayBounds.contains(markerBounds));
+                    assertTrue("Stop control "+overlayBounds+" partly covers "+partialBounds,
+                            Rect.intersects(overlayBounds,partialBounds)
                             && !overlayBounds.contains(partialBounds));
                     String observation=session.observe();
                     assertTrue(observation,observation.contains("Synthetic LinkUp screen fixture"));
@@ -141,6 +143,8 @@ public class AgentAppObservationTest {
                 shell(automation,"input keyevent KEYCODE_BACK");
             }
         } finally {
+            String fixture=new ComponentName(instrumentation.getContext(),EmbeddableFixtureActivity.class).flattenToString();
+            shell(automation,"am start -W -f 0x10008000 -n "+fixture+" --ez finish_fixture true");
             restore(automation,"enabled_accessibility_services",oldServices);
             restore(automation,"accessibility_enabled",oldEnabled);
             automationInfo.flags=automationFlags;

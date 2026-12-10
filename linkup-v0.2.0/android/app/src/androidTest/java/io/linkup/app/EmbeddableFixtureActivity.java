@@ -2,8 +2,10 @@ package io.linkup.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.graphics.Rect;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.EditText;
@@ -15,6 +17,10 @@ import android.widget.TextView;
 public final class EmbeddableFixtureActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (getIntent().getBooleanExtra("finish_fixture",false)) {
+            finishAndRemoveTask();
+            return;
+        }
         if (getActionBar()!=null) getActionBar().hide();
         boolean secure=getIntent().getBooleanExtra("secure",false);
         if (secure) getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
@@ -43,20 +49,42 @@ public final class EmbeddableFixtureActivity extends Activity {
         content.addView(note);
         FrameLayout screen=new FrameLayout(this);
         screen.addView(content);
-        addOverlayMarker(screen,"Overlay marker",104,14);
-        addOverlayMarker(screen,"Partial marker",192,42);
         setContentView(screen);
+        Rect overlay=getIntent().getParcelableExtra("stop_bounds");
+        if (!secure && overlay!=null) {
+            screen.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+                @Override public void onLayoutChange(View view,int left,int top,int right,int bottom,
+                                                     int oldLeft,int oldTop,int oldRight,int oldBottom) {
+                    view.removeOnLayoutChangeListener(this);
+                    screen.post(()->addOverlayMarkers(screen,overlay));
+                }
+            });
+        }
         content.requestFocus();
     }
 
-    private void addOverlayMarker(FrameLayout screen,String value,int width,int top) {
-        TextView marker=new TextView(this);
-        marker.setText(value);
-        marker.setSingleLine(true);
-        float density=getResources().getDisplayMetrics().density;
-        var markerParams=new FrameLayout.LayoutParams((int)(width*density),(int)(24*density),Gravity.TOP|Gravity.END);
-        markerParams.topMargin=(int)(top*density);
-        markerParams.rightMargin=(int)(14*density);
-        screen.addView(marker,markerParams);
+    private void addOverlayMarkers(FrameLayout screen,Rect overlay) {
+        int[] origin=new int[2];
+        screen.getLocationOnScreen(origin);
+        Rect overlap=new Rect(overlay);
+        overlap.offset(-origin[0],-origin[1]);
+        if (!overlap.intersect(0,0,screen.getWidth(),screen.getHeight())
+                || overlap.height()<8 || overlap.width()<4 || overlap.left<4) {
+            return;
+        }
+        int row=overlap.height()/2;
+        addMarker(screen,"Overlay marker",overlap.left+1,overlap.top+1,overlap.width()-2,row-1);
+        int extension=Math.min(overlap.left,overlap.width()/2);
+        addMarker(screen,"Partial marker",overlap.left-extension,overlap.top+row,2*extension,row-1);
+    }
+
+    private void addMarker(FrameLayout screen,String text,int left,int top,int width,int height) {
+        TextView view=new TextView(this);
+        view.setText(text);
+        view.setSingleLine(true);
+        var params=new FrameLayout.LayoutParams(width,height,Gravity.TOP|Gravity.LEFT);
+        params.leftMargin=left;
+        params.topMargin=top;
+        screen.addView(view,params);
     }
 }

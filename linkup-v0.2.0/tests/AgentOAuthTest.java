@@ -1,8 +1,10 @@
 package io.linkup.app.agent;
 
+import java.io.IOException;
 import java.net.URI;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.concurrent.Executors;
@@ -25,8 +27,7 @@ public final class AgentOAuthTest {
             var grant = result.get(10, TimeUnit.SECONDS);
             require(grant.code().equals("synthetic"));
             require(grant.clientId().equals("oaiapp_fixture"));
-            require(attempt.exchange(grant).get("redirect_uri").equals(receiver.redirectUri().toString()));
-            require(attempt.exchange(grant).get("client_id").equals("oaiapp_fixture"));
+            registrationSurvivesFailedExchange(attempt, grant);
         } finally {
             executor.shutdownNow();
         }
@@ -42,6 +43,43 @@ public final class AgentOAuthTest {
                 reject(() -> attempt.callback("state="+wrong+"&code=x"));
             }
             reject(() -> ChatGptOAuth.start(URI.create("http://localhost:1455/auth/callback"),"urn:uuid:fixture",null));
+        }
+    }
+
+    private static void registrationSurvivesFailedExchange(ChatGptOAuth.Attempt attempt, ChatGptOAuth.Grant grant)
+            throws Exception {
+        var saved = Files.createTempFile("linkup-test-registration-", ".txt");
+        try {
+            var outage = new IOException("synthetic transport outage");
+            try {
+                attempt.exchange(grant, clientId -> Files.writeString(saved, clientId), fields -> {
+                    require(fields.get("redirect_uri").equals(attempt.redirect().toString()));
+                    require(fields.get("client_id").equals(Files.readString(saved)));
+                    throw outage;
+                });
+                throw new AssertionError("A transport failure was swallowed");
+            } catch (IOException expected) {
+                require(expected == outage);
+                require(Files.readString(saved).equals(grant.clientId()));
+            }
+            try (var next = new ChatGptLoopback()) {
+                var retry = ChatGptOAuth.start(next.redirectUri(), attempt.hostId(), Files.readString(saved));
+                require(retry.authorizationUri().toString().contains("client_id=oaiapp_fixture"));
+                require(!retry.authorizationUri().toString().contains("client_id=dynamic_agent_client"));
+                require(!retry.state().equals(attempt.state()));
+                require(!retry.verifier().equals(attempt.verifier()));
+            }
+            var failure = new IOException("synthetic protected storage failure");
+            try {
+                attempt.exchange(grant, clientId -> { throw failure; }, fields -> {
+                    throw new AssertionError("Exchange invoked before registration was saved");
+                });
+                throw new AssertionError("An exchange was built after a failed registration write");
+            } catch (IOException expected) {
+                require(expected == failure);
+            }
+        } finally {
+            Files.delete(saved);
         }
     }
 

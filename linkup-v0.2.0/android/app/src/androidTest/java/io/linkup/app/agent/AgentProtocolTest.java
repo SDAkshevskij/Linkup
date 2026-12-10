@@ -14,6 +14,7 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.IOException;
 import java.io.StringReader;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.security.KeyPair;
@@ -78,6 +79,42 @@ public class AgentProtocolTest {
             assertThrows(java.security.GeneralSecurityException.class,vault::read);
         } finally {
             assertTrue(file.delete());
+        }
+    }
+
+    @Test public void retainsOnlyTheIssuedRegistrationWhenExchangeFails() throws Exception {
+        Context app=ApplicationProvider.getApplicationContext();
+        File file=new File(Files.createTempDirectory(app.getCacheDir().toPath(),"agent-registration-ci").toFile(),"accounts");
+        try {
+            String completeClient="oaiapp_existing_fixture";
+            String host="urn:uuid:emulator-registration-fixture";
+            AgentVault vault=new AgentVault(file);
+            JSONObject initial=new JSONObject().put("host",host).put("active",completeClient)
+                    .put("profiles",new JSONObject().put(completeClient,new JSONObject().put("client",completeClient)));
+            vault.write(initial);
+            var redirect=URI.create("http://127.0.0.1:49152/auth/callback");
+            var attempt=ChatGptOAuth.start(redirect,host,null);
+            var grant=attempt.callback("state="+attempt.state()+"&client_id="+CLIENT+"&code=synthetic_code_do_not_save");
+            assertThrows(IOException.class,()->attempt.exchange(grant,
+                    issued -> vault.write(vault.read().put("incompleteRegistration",issued)),
+                    form -> {
+                        assertEquals(form.get("client_id"),new AgentVault(file).read().getString("incompleteRegistration"));
+                        throw new IOException("Synthetic network outage");
+                    }));
+            JSONObject restored=new AgentVault(file).read();
+            assertEquals(completeClient,restored.getString("active"));
+            assertEquals(1,restored.getJSONObject("profiles").length());
+            assertFalse(restored.toString().contains(grant.code()));
+            assertFalse(restored.toString().contains(attempt.verifier()));
+            assertFalse(new String(Files.readAllBytes(file.toPath()),StandardCharsets.ISO_8859_1).contains(CLIENT));
+            String saved=restored.getString("incompleteRegistration");
+            var retry=ChatGptOAuth.start(redirect,restored.getString("host"),saved);
+            assertTrue(retry.authorizationUri().toString().contains("client_id="+CLIENT));
+            assertThrows(IllegalArgumentException.class,
+                    ()->retry.callback("state="+retry.state()+"&client_id=oaiapp_other&code=synthetic"));
+        } finally {
+            assertTrue(file.delete());
+            assertTrue(file.getParentFile().delete());
         }
     }
 

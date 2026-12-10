@@ -91,10 +91,10 @@ public final class AgentAccounts implements AutoCloseable {
             JSONObject previous = clientId.isEmpty() ? null : profile(clientId);
             if (previous == null && profiles().length() >= 16) throw new Failure("Сначала выйдите из лишней регистрации.");
             String host = document.optString("host");
+            String savedRegistration = previous == null ? document.optString("incompleteRegistration",null) : clientId;
             try (ChatGptLoopback loopback = new ChatGptLoopback()) {
                 op.listen(loopback);
-                ChatGptOAuth.Attempt attempt = ChatGptOAuth.start(loopback.redirectUri(),host,
-                        previous == null ? null : clientId);
+                ChatGptOAuth.Attempt attempt = ChatGptOAuth.start(loopback.redirectUri(),host,savedRegistration);
                 activity.runOnUiThread(() -> {
                     if (!isCurrent(op)) return;
                     try { browse(activity,attempt.authorizationUri().toString()); }
@@ -119,7 +119,20 @@ public final class AgentAccounts implements AutoCloseable {
                         .put("login",true)
                         .put("nonce",attempt.nonce());
                 if (previous != null) pending.put("subject",previous.getString("subject"));
-                savePending(op,pending,attempt.exchange(grant));
+                try {
+                    attempt.exchange(grant, issued -> {
+                        if (previous != null) return;
+                        if (profiles().has(issued)) throw new Failure("Эта регистрация уже связана с другим входом.");
+                        document.put("incompleteRegistration",issued);
+                        save(op);
+                    }, form -> savePending(op,pending,form));
+                } catch (ChatGptHttp.ServiceError rejected) {
+                    if (previous == null && "invalid_client".equals(rejected.code)) {
+                        document.remove("incompleteRegistration");
+                        save(op);
+                    }
+                    throw rejected;
+                }
                 finishPending(op);
                 publish(op,"idle",new JSONArray());
             }
@@ -593,7 +606,10 @@ public final class AgentAccounts implements AutoCloseable {
                 .put("earliest",tokens.optLong("earliest_refresh_at",0));
         next.put("id",token.isEmpty() && previous != null ? previous.optString("id") : token);
         profiles().put(clientId,next);
-        if (login) document.put("active",clientId);
+        if (login) {
+            document.put("active",clientId);
+            if (clientId.equals(document.optString("incompleteRegistration"))) document.remove("incompleteRegistration");
+        }
         document.remove("pending");
         save(op);
     }
@@ -681,7 +697,9 @@ public final class AgentAccounts implements AutoCloseable {
 
     private static String resultCode(Exception error) {
         if (error instanceof ChatGptHttp.ServiceError remote) {
-            if ("invalid_grant".equals(remote.code) || remote.status == 401) return "awaiting_sign_in";
+            if ("invalid_grant".equals(remote.code) || "invalid_client".equals(remote.code) || remote.status == 401) {
+                return "awaiting_sign_in";
+            }
             if (remote.status == 403) return "access_denied";
             if (remote.status == 429) return "rate_limited";
         }

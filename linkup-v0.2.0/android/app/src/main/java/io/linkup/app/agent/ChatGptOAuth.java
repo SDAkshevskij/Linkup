@@ -76,8 +76,12 @@ final class ChatGptOAuth {
             return new Grant(clientId, code, false);
         }
 
-        Map<String, String> exchange(Grant grant) {
-            if (grant.denied()) throw new IllegalArgumentException("Authorization denied");
+        void exchange(Grant grant, RegistrationStore registrations, TokenExchange exchange) throws Exception {
+            if (grant.denied() || !issued(grant.clientId())
+                    || (savedClient != null && !savedClient.equals(grant.clientId()))) {
+                throw new IllegalArgumentException("Invalid registration for token exchange");
+            }
+            registrations.save(grant.clientId());
             Map<String, String> fields = new LinkedHashMap<>();
             fields.put("grant_type", "authorization_code");
             fields.put("client_id", grant.clientId());
@@ -85,11 +89,13 @@ final class ChatGptOAuth {
             fields.put("code_verifier", verifier);
             fields.put("redirect_uri", redirect.toString());
             fields.put("resource", RESOURCE);
-            return fields;
+            exchange.submit(fields);
         }
     }
 
     record Grant(String clientId, String code, boolean denied) {}
+    interface RegistrationStore { void save(String clientId) throws Exception; }
+    interface TokenExchange { void submit(Map<String,String> fields) throws Exception; }
 
     static boolean issued(String value) {
         return value != null && !DYNAMIC_CLIENT.equals(value) && value.matches("[a-zA-Z0-9._~-]{1,256}");
