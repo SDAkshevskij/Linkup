@@ -1,6 +1,5 @@
 package io.linkup.app;
 
-import android.net.ConnectivityManager;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
 import androidx.test.core.app.ActivityScenario;
@@ -22,15 +21,11 @@ public class ActivityIntegrationTest {
         Assume.assumeTrue(Boolean.parseBoolean(InstrumentationRegistry.getArguments().getString("requireCutout")));
         var context=InstrumentationRegistry.getInstrumentation().getTargetContext();
         String ops="appops set io.linkup.app GET_USAGE_STATS ";
-        String airplane=shell("settings get global airplane_mode_on").trim();
-        shell("cmd connectivity airplane-mode enable");
-        shell(ops+"deny");
-        try(Collector collector=new Collector(context);
+        try(EmulatorNetwork offline=EmulatorNetwork.disconnect(context);
+            Collector collector=new Collector(context);
             ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
-            var network=context.getSystemService(ConnectivityManager.class);
-            long offlineBy=SystemClock.elapsedRealtime()+8000;
-            while(network.getActiveNetwork()!=null&&SystemClock.elapsedRealtime()<offlineBy)Thread.sleep(150);
-            assertNull("The collector test is actually offline",network.getActiveNetwork());
+            shell(ops+"deny");
+            offline.assertDisconnected();
             collector.erase();
             long consent=System.currentTimeMillis();
             collector.configure(new JSONObject().put("enabled",true).put("device_name","Emulator fixture"));
@@ -39,6 +34,8 @@ public class ActivityIntegrationTest {
             assertEquals(0,collector.rows(consent,System.currentTimeMillis()+1).length());
             shell(ops+"allow");
             assertTrue(collector.status().getBoolean("usageAccess"));
+            waitTrue(scenario,MobileUiTest.READY);
+            waitForForeground("io.linkup.app");
             assertTrue(shell("am start -W -a android.settings.SETTINGS").contains("Status: ok"));
             waitForForeground("com.android.settings");
             Thread.sleep(3000);
@@ -50,7 +47,13 @@ public class ActivityIntegrationTest {
                 observed=containsSettings(collector.rows(consent,System.currentTimeMillis()+1));
             }while(!observed&&SystemClock.elapsedRealtime()<deadline);
             assertTrue("The deferred job recorded an actual Settings session",observed);
+            offline.assertDisconnected();
             assertTrue(collector.diagnostics().getLong("last_job")>=consent);
+            var zone=java.time.ZoneId.systemDefault();
+            String recordedDay=java.time.Instant.ofEpochMilli(consent).atZone(zone).toLocalDate().toString();
+            var agentSummary=new JSONObject(collector.agentSummary(recordedDay));
+            assertTrue("A real OS session is available to the Agent summary",agentSummary.getLong("recorded_app_ms")>0);
+            assertFalse(agentSummary.toString().contains("com.android.settings"));
             shell("input keyevent KEYCODE_BACK");
             waitForForeground("io.linkup.app");
             waitTrue(scenario,MobileUiTest.READY);
@@ -86,7 +89,6 @@ public class ActivityIntegrationTest {
             waitTrue(scenario,"!document.querySelector('#trackPermission').hidden");
         }finally{
             shell(ops+"default");
-            if(!"1".equals(airplane))shell("cmd connectivity airplane-mode disable");
             try(Collector collector=new Collector(context)){collector.erase();}
         }
     }

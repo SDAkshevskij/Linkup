@@ -139,7 +139,7 @@ Do not chase a meaningless percentage target. Cover risk.
 
 ## 6. Activity-specific current mission
 
-TASKS.md sets the current priorities. P0-A restores and proves local collection and provides a focused source-control and diagnostics surface. The broader timeline redesign remains P2. P0-B contains legacy plaintext transport and P0-C requires physical connectivity evidence. The common E2EE channel and keyboard are P1.
+TASKS.md sets the current priorities. P0-AGENT targets the full independent phone agent. Preserve existing Linux Agent components and normal Linux Mint compatibility. This section describes the separate P0-A work that restores and proves local Activity collection. The broader timeline redesign remains P2. P0-B contains legacy plaintext transport and P0-C requires physical connectivity evidence. The common E2EE channel and keyboard are P1.
 
 ### Android proof path
 Usage Access -> real UsageEvents -> Collector -> SQLite -> native bridge -> activity.js -> rendered timeline.

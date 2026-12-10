@@ -5,13 +5,23 @@ rootProject.file('../version.properties').withInputStream { releaseVersion.load(
 android {
  namespace 'io.linkup.app'
  compileSdk 35
- defaultConfig { applicationId 'io.linkup.app'; minSdk 29; targetSdk 35; versionCode releaseVersion.getProperty('versionCode').toInteger(); versionName releaseVersion.getProperty('versionName'); testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner' }
- compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
- sourceSets { main { assets.srcDirs = ['../../ui'] } }
+ defaultConfig {
+  applicationId 'io.linkup.app'; minSdk 29; targetSdk 35
+  versionCode releaseVersion.getProperty('versionCode').toInteger(); versionName releaseVersion.getProperty('versionName')
+  testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+  ndk { abiFilters 'arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86' }
+ }
+ compileOptions { sourceCompatibility JavaVersion.VERSION_21; targetCompatibility JavaVersion.VERSION_21 }
+ sourceSets { main { assets.srcDirs = ['../../ui', 'src/main/assets'] } }
 }
 
 dependencies {
+ implementation project(':phoneuse-engine')
+ implementation project(':openring-runtime')
  implementation "androidx.core:core:1.15.0"
+ implementation 'androidx.work:work-runtime:2.10.5'
+ implementation 'com.goterl:lazysodium-android:5.2.0@aar'
+ implementation 'net.java.dev.jna:jna:5.17.0@aar'
  androidTestImplementation "androidx.test:runner:1.6.2"
  androidTestImplementation "androidx.test:core:1.6.1"
  androidTestImplementation "androidx.test.ext:junit:1.2.1"

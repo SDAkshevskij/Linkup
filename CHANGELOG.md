@@ -1,5 +1,26 @@
 # Changelog
 
+## Agent development branch
+
+- Added Android Sign in with ChatGPT, protected account profiles, direct Responses streaming and owner-approved SAF filename search for review. The complete v0.3.0 contract and physical validation remain open.
+- Replaced the Android task loop with OpenPhoneUse's Kotlin engine, tool executor and registry. Kept LinkUp's SIWC account and transport code. Added the donor's device status tool without a folder grant, and OpenRing workflow drafts that require review before use. [Pinned sources and test provenance](THIRD_PARTY.md)
+- Displayed workflow drafts in their execution order with readable steps. Removed raw tool data from Android debug logs and corrected the virtual-display test's call to Android's launch policy. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
+- Kept the task action visible in compact landscape. Updated Linux Activity test setup to verify X11 window mapping before real focus changes and collection.
+- Added on-device Android Agent memory per ChatGPT profile, with local editing and one-task permission to recall notes. Added the device clock and an optional daily summary of local Activity, with overlap and civil-day handling. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
+- Connected the OpenPhoneUse Android calendar reader to the Agent with system permission and one-task consent. Shared events include their titles and times. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
+- Added a profile-scoped Android workflow library using OpenRing. Approved versions run offline, support bounded conditions and repeats, and can schedule safe reads of the local device and Activity. Editing a workflow requires fresh approval and clears its schedule. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
+- Connected the draft S1 record format to native Android and Linux authentication and transactional SQLite inboxes. Verified shared framing vectors, tamper rejection and replay protection for synthetic records. [Wire contract](SECURITY_PROTOCOL.md)
+- Aligned Android application, libraries and build pipelines on Java 21 for the native crypto dependency. The minimum Android SDK remains 29.
+- Added one-task permission to search launchable Android apps by label or package ID through the donor registry. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
+- Added and verified a Linux Secret Service credential adapter for the independent SIWC client. [Current integration status](STATUS.md)
+- Added one-shot approval to open an exact Android launcher component. On Android 14 and newer, separate consent enables OpenPhoneUse to observe the approved foreground window. Android-protected windows and changed window identities stop disclosure, and a visible control lets the user end access. [Source provenance and security boundary](THIRD_PARTY.md)
+- Added individually confirmed semantic clicks on labelled controls from the current approved Android window. The agent reports Android's actual response and whether the visible interface changed. [Verification matrix](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
+- Made the Android Activity integration test disable Wi-Fi explicitly and assert that real collection remains offline. It restores the emulator's radio settings at the end of the test. [Original CI failure](https://github.com/SDAkshevskij/Linkup/actions/runs/47707593812/job/146265605216)
+- Added individually confirmed text entry into an empty labelled control in the approved Android app. The broker verifies insertion locally and keeps existing field values out of observations. [Source provenance](THIRD_PARTY.md)
+- Excluded labels and action targets that are clipped by the display or overlap a window above the approved Android app, including the LinkUp stop control. [Agent verification](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
+- Retained the issued Android Sign in with ChatGPT registration before code exchange so a fresh sign-in can recover from a network interruption or expired code. Verified registrations remain separate from unfinished sign-ins.
+- Added a distinct Android approval when an approved click opens a new window in the same app. The agent needs a fresh observation after approval.
+
 ## Unreleased — Activity reliability and cloud containment
 
 - Repaired Android foreground bootstrap and Linux X11 diagnostics. Rendered local SQLite history independently of cloud access and moved source permissions into integrated controls.

@@ -1,7 +1,7 @@
 # Architecture
 
 ## Current layout
-- `linkup-v0.2.0/android/`: Java Android app (minSdk 29, compile/target 35; AGP 8.7.3, Java 17). MainActivity hosts a bundled WebView and a constrained native bridge. Collector/CollectJob use UsageEvents, optional location and scheduled jobs.
+- `linkup-v0.2.0/android/`: Java/Kotlin Android app (minSdk 29, compile/target 35; AGP 8.7.3, JDK 21 and JVM target 21 in every Android module). MainActivity hosts a bundled WebView and a constrained native bridge. Collector/CollectJob use UsageEvents, optional location and scheduled jobs.
 - `linkup-v0.2.0/linux/`: Python PyQt5 Qt WebEngine shell and X11 active-window/idle agent; D-Bus unlock where available. Wayland not implemented.
 - `linkup-v0.2.0/ui/`: shared HTML/CSS/JS, IndexedDB transfer storage, cloud transports, daily activity UI.
 - `linkup-v0.2.0/schema.sql`: Supabase schema and RLS.
@@ -32,11 +32,13 @@ From repository root:
 cd linkup-v0.2.0
 node --test tests/*.mjs
 python3 -m unittest discover -s tests -p 'test_*.py'
+# The full Linux suite uses Xvfb, Openbox, XTerm, X11 utilities and Qt WebEngine.
 LINKUP_TEST_WEBENGINE=1 LINKUP_TEST_X11=1 LIBGL_ALWAYS_SOFTWARE=1 \
   QTWEBENGINE_CHROMIUM_FLAGS=--disable-gpu xvfb-run -a \
   /usr/bin/python3 -m unittest discover -s tests -p 'test_*.py' -v
 cd android
-gradle :app:assembleDebug :app:lintDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest
+gradle :app:assembleDebug :app:lintDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest \
+  :phoneuse-engine:testDebugUnitTest :openring-runtime:testDebugUnitTest
 # With an authorized connected test emulator:
 gradle :app:connectedDebugAndroidTest
 # These scripts reset LinkUp on a disposable emulator and change its display settings for the mobile suite:
@@ -56,8 +58,16 @@ For native Activity collection specifically, proof requires the real source path
 
 Synthetic rows, direct emit() calls and pre-seeded databases are useful lower-level tests but are not evidence that collection itself works.
 
-## Planned Agent architecture (not implemented)
-See AGENT_MODULE.md (P0-AGENT). Android native agent and independent Linux agent -> official SIWC OAuth + public OpenAI Responses API streaming -> generic typed local function-call loop -> extensible capability registry + native policy broker -> supported OS/app, storage/document, calendar/contact, reminders, explicit clipboard, LinkUp tools, authorized Android/Linux UI control and bounded local runtime. OAuth, task loop and tool implementations are separate modules; no file-specific core or mandatory folder grant. Each device signs in independently and can complete local tasks with the other powered off, without Supabase. Native credential stores; no token exposure to WebView. Optional cross-device execution uses S1–S5 encrypted authenticated queue; no public inbound control or PC-hosted Codex. Saved approved local workflows execute offline. Full Agent UI, scheduling, task history and real progress. Virtual-display mode subject to verified Android support; no privilege bypass.
+## Agent architecture and release scope
+See AGENT_MODULE.md (P0-AGENT). Android native agent -> official SIWC OAuth + public OpenAI Responses API streaming -> generic typed local function-call loop -> extensible capability registry + native policy broker -> supported OS/app, storage/document, calendar/contact, reminders, explicit clipboard, LinkUp tools, authorized Android UI control and bounded local runtime. OAuth, task loop and tool implementations are separate modules; no file-specific core or mandatory folder grant. The Android Agent signs in independently and can complete local tasks with the PC powered off, without Supabase. Native credential stores; no token exposure to WebView. Optional cross-device execution uses S1–S5 encrypted authenticated queue; no public inbound control or PC-hosted Codex. Saved approved local workflows execute offline. Full Agent UI, scheduling, task history and real progress. Virtual-display mode subject to verified Android support; no privilege bypass.
 
-## Planned composition boundaries (owner directive, not implemented)
-LinkUp owns product UI, existing data/services, account and permission policy, secure inter-device transport and release/update contract. Primary Android donor: pinned OpenPhoneUse cohesive Kotlin engine/registry/executor/controller/native tool modules + supporting tests, attached via thin interfaces to retained SIWC/transport where appropriate. Complementary OpenRing workflow/runtime/scheduler blocks only for genuine gaps and under the existing sandbox gate. Preserve donor boundaries/provenance and dependency closure; one implementation per responsibility. Independent Linux client selects compatible existing components; no forced platform rewrite. See mandatory reuse gate in OPEN_SOURCE_FIRST.md and AGENT_MODULE.md. Actual integration/build remains to be done.
+## Composition on the Agent branch
+LinkUp owns product UI, existing data and services, account and permission policy, secure inter-device transport and the release/update contract. Android's Java `AgentAccounts` calls the vendored Kotlin `phoneuse-engine` module, which runs OpenPhoneUse's loop and registry. `SiwcModel` bridges the donor's model interface to LinkUp's retained SIWC Responses transport. The registry publishes capabilities for the current task. OpenPhoneUse's SQLite memory is local to each SIWC registration, and its calendar reader requires both a task grant and the Android read permission. Activity summaries project the existing local database without changing the collector or passing individual sessions to the model. `openring-runtime` stores and executes approved scripts on Android with a version-specific capability broker, local run results and best-effort WorkManager intervals. Offline script tools currently read time, battery or local Activity through the same engine modules used by interactive tasks. Native foreground control and the full local task lifecycle remain in the release scope. Preserve the existing Linux credential adapter and encrypted record code. Further Linux Agent and cross-device Agent integration is deferred. [Imported modules](THIRD_PARTY.md) · [Release contract](AGENT_MODULE.md)
+
+The Linux credential adapter uses libsecret through GObject Introspection to store each enrollment in its own Secret Service item. A test starts a disposable D-Bus session and GNOME Keyring, exercises scoped rotation and removal, and checks failure when the D-Bus service is unavailable. The adapter will serve the independent Linux SIWC client once its transport is wired. [Secret Service binding](https://gnome.pages.gitlab.gnome.org/libsecret/)
+
+Android launcher approval is a one-shot decision bound to the task, request ID and resolved component. The separate screen consent requires an enabled native Accessibility service and Android 14 or newer. The service uses the donor's tree reader and compressor on one foreground window. It rechecks Android's protected-window status and the window identity before model disclosure. The visible stop control ends access and cancels that task. LinkUp sends structured observations through the same Responses tool exchange. [Source provenance](THIRD_PARTY.md)
+
+Each semantic click consumes the current observation reference and receives its own foreground approval. The service checks that the same labelled control remains visible and enabled at its original semantic path. It records acceptance and any observed change through separate results. A click that opens a new non-secure window in the same app prompts for a new window grant over that window. The broker rechecks the exact foreground window after the decision. An unexpected app switch still interrupts disclosure. [Android Agent verification](linkup-v0.2.0/AGENT-ANDROID-HANDOFF.md)
+
+Text entry uses the same approval and target revalidation. It writes one reviewed line into an empty non-sensitive field. The service verifies the value locally and reports the outcome through the tool without including existing field values in observations. [Source provenance](THIRD_PARTY.md)

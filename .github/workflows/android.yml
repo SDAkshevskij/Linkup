@@ -37,7 +37,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
@@ -47,6 +47,21 @@ jobs:
       - name: Shared logic tests
         working-directory: linkup-v0.2.0
         run: node --test tests/*.mjs
+      - name: Native Agent OAuth loopback test
+        working-directory: linkup-v0.2.0
+        run: |
+          oauth_src=android/app/src/main/java/io/linkup/app/agent
+          mkdir -p "$RUNNER_TEMP/agent-oauth"
+          javac --release 21 -d "$RUNNER_TEMP/agent-oauth" \
+            "$oauth_src/ChatGptOAuth.java" "$oauth_src/ChatGptLoopback.java" tests/AgentOAuthTest.java
+          java -cp "$RUNNER_TEMP/agent-oauth" io.linkup.app.agent.AgentOAuthTest
+      - name: Native Agent record framing
+        working-directory: linkup-v0.2.0
+        run: |
+          wire_src=android/app/src/main/java/io/linkup/app/security/SecureWire.java
+          mkdir -p "$RUNNER_TEMP/secure-wire"
+          javac --release 21 -d "$RUNNER_TEMP/secure-wire" "$wire_src" tests/SecureWireTest.java
+          java -cp "$RUNNER_TEMP/secure-wire" SecureWireTest tests/secure_wire_v1.properties
       - name: Set up Android SDK 35
         uses: android-actions/setup-android@v3
         with:
@@ -54,7 +69,7 @@ jobs:
           log-accepted-android-sdk-licenses: 'false'
       - name: Build and lint
         working-directory: linkup-v0.2.0/android
-        run: gradle :app:assembleDebug :app:lintDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest
+        run: gradle :app:assembleDebug :app:lintDebug :app:testDebugUnitTest :app:assembleDebugAndroidTest :phoneuse-engine:testDebugUnitTest :openring-runtime:testDebugUnitTest
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -74,6 +89,20 @@ jobs:
             bash ../tools/test-android-upgrade.sh || upgrade=$?;
             adb logcat -d > ../android-logcat.txt || true;
             test "$mobile" -eq 0 && test "$upgrade" -eq 0'
+      - name: Native smoke checks on the minimum Android version
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: >-
+            bash -o pipefail -c 'cd linkup-v0.2.0/android &&
+            adb install app/build/outputs/apk/debug/app-debug.apk &&
+            adb install -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk &&
+            adb shell am instrument -w -e class io.linkup.app.agent.AgentProtocolTest,io.linkup.app.security.SecureRecordsTest,io.linkup.app.AgentAppObservationTest#advertisesScreenServiceOnlyWhereWindowProtectionIsAvailable
+            io.linkup.app.test/androidx.test.runner.AndroidJUnitRunner | tee ../android-api29.txt &&
+            tr -d "\r" < ../android-api29.txt | grep -Eq "^OK \([0-9]+ tests\)$"'
       - name: Test reports and logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -81,9 +110,12 @@ jobs:
           name: Android-diagnostics
           path: |
             linkup-v0.2.0/android/app/build/reports/
+            linkup-v0.2.0/android/phoneuse-engine/build/test-results/
+            linkup-v0.2.0/android/openring-runtime/build/test-results/
             linkup-v0.2.0/android/app/build/outputs/androidTest-results/
             linkup-v0.2.0/android/app/build/mobile-diagnostics/
             linkup-v0.2.0/android-logcat.txt
+            linkup-v0.2.0/android-api29.txt
           if-no-files-found: warn
       - name: Tested debug APK
         if: success()
@@ -110,7 +142,23 @@ jobs:
       - name: Install Qt WebEngine test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y python3-pyqt5.qtwebengine python3-pyqt5.qtwebchannel xvfb xauth libgl1-mesa-dri openbox wmctrl x11-utils xprintidle
+          sudo apt-get install -y python3-pyqt5.qtwebengine python3-pyqt5.qtwebchannel python3-nacl libsodium23 gir1.2-secret-1 python3-gi gnome-keyring dbus-daemon xvfb xauth libgl1-mesa-dri openbox wmctrl x11-utils xprintidle xterm
+      - name: Native libsodium known-answer checks
+        working-directory: linkup-v0.2.0
+        run: /usr/bin/python3 tests/generate_secure_wire_vector.py --check
+      - name: Protected Linux Agent profiles
+        working-directory: linkup-v0.2.0
+        run: |
+          work=$(mktemp -d)
+          trap 'rm -rf -- "$work"' EXIT
+          export XDG_RUNTIME_DIR="$work/run" XDG_CONFIG_HOME="$work/config" XDG_DATA_HOME="$work/data"
+          install -d -m 700 "$XDG_RUNTIME_DIR" "$XDG_CONFIG_HOME" "$XDG_DATA_HOME"
+          export LINKUP_TEST_SECRET_SERVICE=1
+          timeout 45 dbus-run-session -- bash -c '
+            set -eu
+            printf "%s\n" linkup-ci-disposable | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+            /usr/bin/python3 -m unittest discover -s tests -p test_agent_vault.py -v
+          '
       - name: Linux agent and packaged upgrade tests
         working-directory: linkup-v0.2.0
         env:
